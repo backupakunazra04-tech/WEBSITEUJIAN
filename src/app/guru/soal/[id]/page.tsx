@@ -29,6 +29,7 @@ function BuatSoalContent() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
 
+  // State Form Soal
   const [editingId, setEditingId] = useState<string | null>(null)
   const [tipe, setTipe] = useState('PG')
   const [stimulus, setStimulus] = useState('')
@@ -131,9 +132,14 @@ function BuatSoalContent() {
     setError('')
     setIsSubmitting(true)
 
-    // VALIDASI SANTAI
-    if (!teks) {
-      setError('Pertanyaan utama wajib diisi')
+    const isInvalid = options.some(o => {
+      if (tipe === 'PG' || tipe === 'PG_MULTI') return o.teks === ''
+      if (tipe === 'BENAR_SALAH') return o.teks === '' && o.gambarUrl === ''
+      return false
+    })
+
+    if (isInvalid) {
+      setError('Teks atau Gambar pada pilihan/pernyataan harus diisi')
       setIsSubmitting(false)
       return
     }
@@ -196,12 +202,12 @@ function BuatSoalContent() {
   }
 
   // ==========================================
-  // DOWNLOAD TEMPLATE EXCEL
+  // DOWNLOAD TEMPLATE EXCEL (KOLOM NO HANYA PANDUAN)
   // ==========================================
   const downloadTemplateExcel = () => {
     const panduanData = [
-      { Petunjuk: '1. Di bawah ini adalah contoh untuk setiap tipe soal. Silakan hapus baris contoh jika sudah paham.' },
-      { Petunjuk: '2. Kolom "Tipe" wajib diisi: PG, PG_MULTI, BENAR_SALAH, atau ESSAY.' },
+      { Petunjuk: '1. Kolom "No" hanya untuk penomoran urut di Excel. Sistem akan mengurutkan otomatis di database.' },
+      { Petunjuk: '2. Isi kolom "Tipe" dengan: PG, PG_MULTI, BENAR_SALAH, atau ESSAY.' },
       { Petunjuk: '3. URL Gambar Soal & URL Gambar Pilihan (A-E) opsional. Gunakan direct link (misal: i.imgur.com/xxx.jpg).' },
       { Petunjuk: '4. Untuk PG & PG_MULTI, isi Teks Pilihan A-E. Kolom "Kunci PG" isi dengan huruf jawaban (contoh: A atau A,C).' },
       { Petunjuk: '5. Untuk BENAR_SALAH, isi Pernyataan 1-4. Kolom "Kunci B/S" isi angka 1 (Benar) atau 0 (Salah).' },
@@ -211,6 +217,7 @@ function BuatSoalContent() {
 
     const templateData = [
       {
+        No: 1,
         Tipe: 'PG',
         Stimulus: '',
         Pertanyaan: 'Siapakah presiden pertama Indonesia?',
@@ -226,6 +233,7 @@ function BuatSoalContent() {
         Poin: 1
       },
       {
+        No: 2,
         Tipe: 'PG_MULTI',
         Stimulus: '',
         Pertanyaan: 'Manakah yang termasuk hewan mamalia? (Pilih lebih dari satu)',
@@ -241,6 +249,7 @@ function BuatSoalContent() {
         Poin: 2
       },
       {
+        No: 3,
         Tipe: 'BENAR_SALAH',
         Stimulus: 'Pada tanggal 17 Agustus 1945, Indonesia memproklamasikan kemerdekaannya. Teks proklamasi dibacakan oleh Ir. Soekarno didampingi Drs. Mohammad Hatta.',
         Pertanyaan: 'Berdasarkan teks di atas, tentukan Benar atau Salah untuk setiap pernyataan berikut!',
@@ -259,6 +268,7 @@ function BuatSoalContent() {
         Poin: 3
       },
       {
+        No: 4,
         Tipe: 'ESSAY',
         Stimulus: '',
         Pertanyaan: 'Jelaskan secara singkat proses terjadinya fotosintesis pada tumbuhan!',
@@ -277,6 +287,7 @@ function BuatSoalContent() {
 
     const worksheet = XLSX.utils.json_to_sheet(templateData)
     worksheet['!cols'] = [
+      { wpx: 50 }, // No
       { wpx: 100 }, { wpx: 300 }, { wpx: 300 }, { wpx: 200 },
       { wpx: 150 }, { wpx: 150 }, { wpx: 150 }, { wpx: 150 }, { wpx: 150 }, { wpx: 150 }, { wpx: 150 }, { wpx: 150 }, { wpx: 150 },
       { wpx: 100 },
@@ -291,7 +302,7 @@ function BuatSoalContent() {
   }
 
   // ==========================================
-  // IMPORT EXCEL
+  // IMPORT EXCEL (KOLOM NO DIIABAIKAN)
   // ==========================================
   const handleImportExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -373,7 +384,6 @@ function BuatSoalContent() {
 
   return (
     <div className="max-w-5xl mx-auto">
-      {/* Header */}
       <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link href="/guru/dashboard" className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
@@ -424,20 +434,18 @@ function BuatSoalContent() {
               </div>
 
               {/* Stimulus */}
-              <div className="bg-blue-50 p-4 rounded-xl border border-blue-200">
-                <label className="block text-sm font-bold text-blue-800 mb-2">Stimulus / Teks Bacaan (Opsional)</label>
-                <textarea 
-                  rows={3}
-                  value={stimulus}
-                  onChange={(e) => setStimulus(e.target.value)}
-                  className="w-full border border-blue-300 rounded-lg px-3 py-2 text-sm bg-white"
-                  placeholder="Jika soal ini butuh teks bacaan, isi di sini..."
-                />
-              </div>
+              {tipe === 'BENAR_SALAH' && (
+                <div className="bg-blue-50 p-4 rounded-xl border border-blue-200">
+                  <label className="block text-sm font-bold text-blue-800 mb-2">Stimulus / Teks Bacaan</label>
+                  <textarea required rows={4} value={stimulus} onChange={(e) => setStimulus(e.target.value)} className="w-full border border-blue-300 rounded-lg px-3 py-2 text-sm bg-white" placeholder="Tulis teks bacaan..." />
+                </div>
+              )}
 
               {/* Teks Soal */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Pertanyaan Utama</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  {tipe === 'BENAR_SALAH' ? 'Instruksi Pertanyaan' : 'Pertanyaan'}
+                </label>
                 <textarea required rows={2} value={teks} onChange={(e) => setTeks(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Tulis soal..." />
               </div>
 

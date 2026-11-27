@@ -14,11 +14,7 @@ export async function POST(request: Request) {
     const { scheduleId, token, tanggalLahir } = body
 
     // 1. Validasi Data Siswa
-    const user = await prisma.user.findUnique({ 
-      where: { id: session.userId },
-      select: { id: true, tanggalLahir: true }
-    })
-    
+    const user = await prisma.user.findUnique({ where: { id: session.userId } })
     if (!user || user.tanggalLahir?.toISOString().split('T')[0] !== tanggalLahir) {
       return NextResponse.json({ error: 'Tanggal lahir tidak cocok' }, { status: 400 })
     }
@@ -26,29 +22,7 @@ export async function POST(request: Request) {
     // 2. Validasi Jadwal & Token
     const schedule = await prisma.examSchedule.findUnique({
       where: { id: scheduleId },
-      select: {
-        token: true,
-        waktuMulai: true,
-        waktuSelesai: true,
-        questions: {
-          select: {
-            id: true,
-            tipe: true,
-            stimulus: true,
-            teks: true,
-            gambarUrl: true, // Ambil gambar soal utama
-            poin: true,
-            options: {
-              select: {
-                id: true,
-                teks: true,
-                gambarUrl: true, // <-- PASTIKAN AMBIL GAMBAR PILIHAN
-                isCorrect: true
-              }
-            }
-          }
-        }
-      }
+      include: { questions: { include: { options: true } } }
     })
 
     if (!schedule) return NextResponse.json({ error: 'Jadwal tidak ditemukan' }, { status: 404 })
@@ -64,14 +38,7 @@ export async function POST(request: Request) {
     // 3. Cek Status Keikutsertaan Siswa
     let participant = await prisma.examParticipant.findUnique({
       where: { userId_scheduleId: { userId: user.id, scheduleId } },
-      select: { 
-        id: true, 
-        status: true, 
-        seedAcak: true,
-        answers: {
-          select: { questionId: true, jawaban: true }
-        }
-      }
+      include: { answers: true }
     })
 
     if (participant?.status === 'SELESAI') {
@@ -90,30 +57,25 @@ export async function POST(request: Request) {
           waktuMulai: now,
           seedAcak: user.id
         },
-        select: { 
-          id: true, 
-          status: true, 
-          seedAcak: true,
-          answers: { select: { questionId: true, jawaban: true } }
-        }
+        include: { answers: true }
       })
     }
 
     // 4. Acak Soal & Opsi Jawaban
     const shuffledQuestions = seededShuffle(schedule.questions, participant.seedAcak)
     
-    // 5. Sembunyikan kunci & Kirim data (TERMASUK GAMBAR)
+    // 5. Sembunyikan kunci & Kirim data yang diperlukan (Termasuk Stimulus & Gambar)
     const safeQuestions = shuffledQuestions.map((q: any) => ({
       id: q.id,
       tipe: q.tipe,
-      stimulus: q.stimulus,
+      stimulus: q.stimulus, // <-- Kirim Stimulus
       teks: q.teks,
       gambarUrl: q.gambarUrl,
       poin: q.poin,
       options: seededShuffle(q.options, participant!.seedAcak + q.id).map((o: any) => ({
         id: o.id,
         teks: o.teks,
-        gambarUrl: o.gambarUrl // <-- PASTIKAN GAMBAR DIKIRIM KE FRONTEND
+        gambarUrl: o.gambarUrl // <-- Kirim Gambar Pilihan
       }))
     }))
 
