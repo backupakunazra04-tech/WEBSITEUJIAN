@@ -11,12 +11,12 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json()
-    const { scheduleId, token, tanggalLahir } = body
+    const { scheduleId, token } = body // <-- TanggalLahir dihapus
 
-    // 1. Validasi Data Siswa
+    // 1. Ambil Data User (Hanya memastikan user ada)
     const user = await prisma.user.findUnique({ where: { id: session.userId } })
-    if (!user || user.tanggalLahir?.toISOString().split('T')[0] !== tanggalLahir) {
-      return NextResponse.json({ error: 'Tanggal lahir tidak cocok' }, { status: 400 })
+    if (!user) {
+      return NextResponse.json({ error: 'User tidak ditemukan' }, { status: 404 })
     }
 
     // 2. Validasi Jadwal & Token
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     })
 
     if (!schedule) return NextResponse.json({ error: 'Jadwal tidak ditemukan' }, { status: 404 })
-    if (schedule.token !== token.toUpperCase()) {
+    if (schedule.token.toUpperCase() !== token.toUpperCase()) {
       return NextResponse.json({ error: 'Token salah' }, { status: 400 })
     }
 
@@ -64,18 +64,18 @@ export async function POST(request: Request) {
     // 4. Acak Soal & Opsi Jawaban
     const shuffledQuestions = seededShuffle(schedule.questions, participant.seedAcak)
     
-    // 5. Sembunyikan kunci & Kirim data yang diperlukan (Termasuk Stimulus & Gambar)
+    // 5. Sembunyikan kunci & Kirim data (Stimulus & Gambar)
     const safeQuestions = shuffledQuestions.map((q: any) => ({
       id: q.id,
       tipe: q.tipe,
-      stimulus: q.stimulus, // <-- Kirim Stimulus
+      stimulus: q.stimulus,
       teks: q.teks,
       gambarUrl: q.gambarUrl,
       poin: q.poin,
       options: seededShuffle(q.options, participant!.seedAcak + q.id).map((o: any) => ({
         id: o.id,
         teks: o.teks,
-        gambarUrl: o.gambarUrl // <-- Kirim Gambar Pilihan
+        gambarUrl: o.gambarUrl
       }))
     }))
 
