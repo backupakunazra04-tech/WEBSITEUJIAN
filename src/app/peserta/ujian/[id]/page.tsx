@@ -88,8 +88,6 @@ function UjianContent() {
     return () => clearInterval(interval)
   }, [waktuMulai])
 
-// Cari bagian handleMulaiUjian, lalu ubah menjadi:
-
   const handleMulaiUjian = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
@@ -106,7 +104,7 @@ function UjianContent() {
       if (!res.ok) {
         // Jika error 503 (Server Sibuk), beri pesan khusus
         if (res.status === 503) {
-          throw new Error(data.error || 'Server sedang sibuk. Silakan klik tombol "Mulai Ujian" sekali lagi.')
+          throw new Error(data.error || 'Server sedang sibuk memproses banyak siswa. Silakan klik tombol "Mulai Ujian" sekali lagi.')
         }
         throw new Error(data.error || 'Gagal memulai ujian')
       }
