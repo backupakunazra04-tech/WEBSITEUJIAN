@@ -88,6 +88,8 @@ function UjianContent() {
     return () => clearInterval(interval)
   }, [waktuMulai])
 
+// Cari bagian handleMulaiUjian, lalu ubah menjadi:
+
   const handleMulaiUjian = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
@@ -97,11 +99,17 @@ function UjianContent() {
       const res = await fetch('/api/peserta/mulai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scheduleId, token }) // <-- Hanya token
+        body: JSON.stringify({ scheduleId, token }) 
       })
       const data = await res.json()
 
-      if (!res.ok) throw new Error(data.error || 'Gagal memulai ujian')
+      if (!res.ok) {
+        // Jika error 503 (Server Sibuk), beri pesan khusus
+        if (res.status === 503) {
+          throw new Error(data.error || 'Server sedang sibuk. Silakan klik tombol "Mulai Ujian" sekali lagi.')
+        }
+        throw new Error(data.error || 'Gagal memulai ujian')
+      }
 
       setParticipantId(data.participantId)
       setQuestions(data.questions || [])

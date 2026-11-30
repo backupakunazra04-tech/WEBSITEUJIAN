@@ -7,64 +7,79 @@ export async function POST(request: Request) {
   try {
     const session = await getSession()
     if (!session || session.role !== 'PESERTA') {
-      return NextResponse.json({ error: 'Akses ditolak' }, { status: 403 })
+      return NextResponse.json({ error: 'Akses ditolak. Sesi login tidak valid.' }, { status: 403 })
     }
 
     const body = await request.json()
-    const { scheduleId, token } = body // <-- TanggalLahir dihapus
+    const { scheduleId, token } = body
 
-    // 1. Ambil Data User (Hanya memastikan user ada)
-    const user = await prisma.user.findUnique({ where: { id: session.userId } })
-    if (!user) {
-      return NextResponse.json({ error: 'User tidak ditemukan' }, { status: 404 })
-    }
-
-    // 2. Validasi Jadwal & Token
+    // 1. Validasi Token
     const schedule = await prisma.examSchedule.findUnique({
-      where: { id: scheduleId },
-      include: { questions: { include: { options: true } } }
+      where: { id: scheduleId }
     })
 
-    if (!schedule) return NextResponse.json({ error: 'Jadwal tidak ditemukan' }, { status: 404 })
+    if (!schedule) return NextResponse.json({ error: 'Jadwal ujian tidak ditemukan.' }, { status: 404 })
     if (schedule.token.toUpperCase() !== token.toUpperCase()) {
-      return NextResponse.json({ error: 'Token salah' }, { status: 400 })
+      return NextResponse.json({ error: 'Token yang Anda masukkan salah.' }, { status: 400 })
     }
 
     const now = new Date()
     if (now < schedule.waktuMulai || now > schedule.waktuSelesai) {
-      return NextResponse.json({ error: 'Ujian belum dimulai atau sudah berakhir' }, { status: 400 })
+      return NextResponse.json({ error: 'Waktu ujian belum dimulai atau sudah berakhir.' }, { status: 400 })
     }
 
-    // 3. Cek Status Keikutsertaan Siswa
-    let participant = await prisma.examParticipant.findUnique({
-      where: { userId_scheduleId: { userId: user.id, scheduleId } },
-      include: { answers: true }
-    })
-
-    if (participant?.status === 'SELESAI') {
-      return NextResponse.json({ error: 'Anda sudah menyelesaikan ujian ini.' }, { status: 400 })
-    }
-    if (participant?.status === 'DIHENTIKAN') {
-      return NextResponse.json({ error: 'Ujian Anda telah dihentikan oleh sistem karena pelanggaran.' }, { status: 403 })
-    }
-
-    if (!participant) {
-      participant = await prisma.examParticipant.create({
-        data: {
-          userId: user.id,
-          scheduleId,
-          status: 'SEDANG_UJIAN',
-          waktuMulai: now,
-          seedAcak: user.id
-        },
+    // 2. Cek Peserta (Gunakan try-catch khusus untuk menghindari crash saat bersamaan)
+    let participant
+    try {
+      participant = await prisma.examParticipant.findUnique({
+        where: { userId_scheduleId: { userId: session.userId, scheduleId } },
         include: { answers: true }
       })
+
+      if (participant?.status === 'SELESAI') {
+        return NextResponse.json({ error: 'Anda sudah menyelesaikan ujian ini.' }, { status: 400 })
+      }
+      if (participant?.status === 'DIHENTIKAN') {
+        return NextResponse.json({ error: 'Ujian Anda dihentikan karena pelanggaran. Hubungi Proktor.' }, { status: 403 })
+      }
+
+      if (!participant) {
+        // Jika belum ada, buat baru
+        participant = await prisma.examParticipant.create({
+          data: {
+            userId: session.userId,
+            scheduleId,
+            status: 'SEDANG_UJIAN',
+            waktuMulai: now,
+            seedAcak: session.userId
+          },
+          include: { answers: true }
+        })
+      } else if (participant.status === 'BELUM_MULAI') {
+        // Jika sudah ada tapi belum mulai
+        participant = await prisma.examParticipant.update({
+          where: { id: participant.id },
+          data: { status: 'SEDANG_UJIAN', waktuMulai: now },
+          include: { answers: true }
+        })
+      }
+    } catch (dbError: any) {
+      // Jika terjadi error database karena berebutan (Unique constraint / Connection pool)
+      console.warn("Database sibuk saat membuat participant:", dbError.message)
+      return NextResponse.json({ 
+        error: 'Server sedang sibuk memproses banyak siswa. Silakan klik "Mulai Ujian" sekali lagi.' 
+      }, { status: 503 }) // 503 = Service Unavailable
     }
 
-    // 4. Acak Soal & Opsi Jawaban
-    const shuffledQuestions = seededShuffle(schedule.questions, participant.seedAcak)
+    // 3. Ambil Soal (Lakukan setelah participant dipastikan ada)
+    const questions = await prisma.question.findMany({
+      where: { scheduleId },
+      include: { options: true }
+    })
+
+    // 4. Acak Soal
+    const shuffledQuestions = seededShuffle(questions, participant.seedAcak)
     
-    // 5. Sembunyikan kunci & Kirim data (Stimulus & Gambar)
     const safeQuestions = shuffledQuestions.map((q: any) => ({
       id: q.id,
       tipe: q.tipe,
@@ -88,7 +103,7 @@ export async function POST(request: Request) {
     })
 
   } catch (error) {
-    console.error('Mulai ujian error:', error)
-    return NextResponse.json({ error: 'Terjadi kesalahan sistem' }, { status: 500 })
+    console.error('Fatal Mulai ujian error:', error)
+    return NextResponse.json({ error: 'Terjadi kesalahan sistem. Silakan refresh halaman.' }, { status: 500 })
   }
 }
