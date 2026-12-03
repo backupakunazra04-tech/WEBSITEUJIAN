@@ -1,190 +1,427 @@
+
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
-import { Activity, ShieldAlert, MonitorPlay, CheckCircle, RefreshCw, Key, Play, Unlock } from 'lucide-react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import {
+  Activity,
+  ShieldAlert,
+  MonitorPlay,
+  CheckCircle,
+  RefreshCw,
+  Key,
+  Play,
+  Unlock,
+} from 'lucide-react'
 
 type Schedule = {
   id: string
   gradeLevel: string
   status: string
   token: string
-  subject: { nama: string }
+  subject: {
+    nama: string
+  }
 }
 
 type Participant = {
   id: string
   status: string
-  user: { nama: string, gradeLevel: string } | null
-  schedule: { subject: { nama: string } } | null
-  violations: { level: string, tipe: string }[]
+  user: {
+    nama: string
+    gradeLevel: string | null
+  } | null
+  schedule: {
+    subject: {
+      nama: string
+    }
+  } | null
+  totalPelanggaran: number
 }
 
 export default function ProktorDashboard() {
   const [schedules, setSchedules] = useState<Schedule[]>([])
   const [participants, setParticipants] = useState<Participant[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
-  const prevViolationsRef = useRef<number>(0)
+  const prevViolationsRef = useRef<Map<string, number>>(new Map())
+  const isFetchingRef = useRef(false)
+  const isMountedRef = useRef(false)
 
-  const playAlertSound = () => {
+  // Bunyi peringatan ketika ada pelanggaran baru.
+  const playAlertSound = useCallback(() => {
     try {
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContext) return;
-      
-      const ctx = new AudioContext();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(800, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.1);
-      
-      gain.gain.setValueAtTime(0.5, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
-      
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      
-      osc.start();
-      osc.stop(ctx.currentTime + 0.5);
-    } catch (e) {
-      console.log("Audio belum diizinkan oleh browser.", e);
-    }
-  }
+      const AudioContextClass =
+        window.AudioContext ||
+        (window as any).webkitAudioContext
 
-  const fetchSchedules = async () => {
-    try {
-      const res = await fetch('/api/proktor/schedules')
-      const data = await res.json()
-      if (res.ok) setSchedules(data.schedules)
-    } catch (error) {
-      console.error('Gagal ambil jadwal', error)
-    }
-  }
+      if (!AudioContextClass) return
 
-  const fetchParticipants = async () => {
-    try {
-      const res = await fetch('/api/proktor/monitoring')
-      const data = await res.json()
-      if (res.ok) {
-        setParticipants(data.participants)
-        setLastUpdated(new Date())
+      const ctx = new AudioContextClass()
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
 
-        let totalPelanggaranSaatIni = 0;
-        data.participants.forEach((p: any) => {
-          totalPelanggaranSaatIni += p.violations.filter((v: any) => v.level === 'PELANGGARAN').length;
-        });
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(800, ctx.currentTime)
+      osc.frequency.exponentialRampToValueAtTime(
+        1200,
+        ctx.currentTime + 0.1
+      )
 
-        if (totalPelanggaranSaatIni > prevViolationsRef.current) {
-           playAlertSound();
-        }
-        prevViolationsRef.current = totalPelanggaranSaatIni;
+      gain.gain.setValueAtTime(0.5, ctx.currentTime)
+      gain.gain.exponentialRampToValueAtTime(
+        0.01,
+        ctx.currentTime + 0.5
+      )
+
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+
+      osc.start()
+      osc.stop(ctx.currentTime + 0.5)
+
+      osc.onended = () => {
+        ctx.close().catch(() => {})
       }
     } catch (error) {
-      console.error('Gagal ambil monitoring', error)
+      console.log('Audio belum diizinkan oleh browser.', error)
     }
-  }
-
-  useEffect(() => {
-    Promise.all([fetchSchedules(), fetchParticipants()]).then(() => setLoading(false))
-    const interval = setInterval(() => { fetchParticipants() }, 5000)
-    return () => clearInterval(interval)
   }, [])
 
-  const handleRilisToken = async (scheduleId: string, action: string) => {
+  // Ambil jadwal ujian.
+  const fetchSchedules = useCallback(async () => {
+    try {
+      const res = await fetch('/api/proktor/schedules', {
+        cache: 'no-store',
+      })
+
+      if (!res.ok) return
+
+      const data = await res.json()
+
+      if (isMountedRef.current && Array.isArray(data.schedules)) {
+        setSchedules(data.schedules)
+      }
+    } catch (error) {
+      console.error('Gagal mengambil jadwal:', error)
+    }
+  }, [])
+
+  // Ambil monitoring peserta.
+  const fetchParticipants = useCallback(async (manual = false) => {
+    if (isFetchingRef.current) return
+    if (document.hidden && !manual) return
+
+    isFetchingRef.current = true
+
+    if (manual && isMountedRef.current) {
+      setRefreshing(true)
+    }
+
+    try {
+      const res = await fetch('/api/proktor/monitoring', {
+        cache: 'no-store',
+      })
+
+      if (!res.ok) {
+        throw new Error('Gagal mengambil data monitoring')
+      }
+
+      const data = await res.json()
+
+      if (!Array.isArray(data.participants)) {
+        throw new Error('Format data monitoring tidak valid')
+      }
+
+      if (!isMountedRef.current) return
+
+      const newParticipants: Participant[] = data.participants
+
+      // Deteksi pelanggaran baru per peserta.
+      const currentViolations = new Map<string, number>()
+      let hasNewViolation = false
+
+      for (const participant of newParticipants) {
+        const count = participant.totalPelanggaran || 0
+
+        currentViolations.set(participant.id, count)
+
+        const previousCount = prevViolationsRef.current.get(
+          participant.id
+        )
+
+        // Data pertama hanya menjadi acuan, tidak langsung membunyikan alarm.
+        if (
+          previousCount !== undefined &&
+          count > previousCount
+        ) {
+          hasNewViolation = true
+        }
+      }
+
+      setParticipants(newParticipants)
+      setLastUpdated(new Date())
+
+      prevViolationsRef.current = currentViolations
+
+      if (hasNewViolation) {
+        playAlertSound()
+      }
+    } catch (error) {
+      console.error('Gagal mengambil monitoring:', error)
+    } finally {
+      isFetchingRef.current = false
+
+      if (isMountedRef.current) {
+        setRefreshing(false)
+      }
+    }
+  }, [playAlertSound])
+
+  // Jalankan polling otomatis.
+  useEffect(() => {
+    isMountedRef.current = true
+
+    const initialize = async () => {
+      await Promise.all([
+        fetchSchedules(),
+        fetchParticipants(),
+      ])
+
+      if (isMountedRef.current) {
+        setLoading(false)
+      }
+    }
+
+    initialize()
+
+    const interval = window.setInterval(() => {
+      if (!document.hidden) {
+        fetchParticipants()
+      }
+    }, 10000)
+
+    // Ketika tab aktif kembali, langsung perbarui data.
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        fetchParticipants()
+        fetchSchedules()
+      }
+    }
+
+    document.addEventListener(
+      'visibilitychange',
+      handleVisibilityChange
+    )
+
+    return () => {
+      isMountedRef.current = false
+      window.clearInterval(interval)
+
+      document.removeEventListener(
+        'visibilitychange',
+        handleVisibilityChange
+      )
+    }
+  }, [fetchSchedules, fetchParticipants])
+
+  // Rilis token atau hentikan ujian.
+  const handleRilisToken = async (
+    scheduleId: string,
+    action: string
+  ) => {
     const konfirmasi = window.confirm(
-      action === 'AKTIFKAN' 
-        ? 'Rilis token dan aktifkan ujian ini sekarang?' 
+      action === 'AKTIFKAN'
+        ? 'Rilis token dan aktifkan ujian ini sekarang?'
         : 'Hentikan ujian ini? Peserta tidak bisa lagi masuk.'
     )
+
     if (!konfirmasi) return
 
     try {
       const res = await fetch('/api/proktor/token', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scheduleId, action })
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          scheduleId,
+          action,
+        }),
       })
-      if (res.ok) fetchSchedules()
+
+      if (res.ok) {
+        await fetchSchedules()
+        await fetchParticipants()
+      } else {
+        const data = await res.json().catch(() => ({}))
+        alert(data.error || 'Gagal mengubah status ujian')
+      }
     } catch (error) {
       alert('Terjadi kesalahan jaringan')
     }
   }
 
-  const handleBukaKunci = async (participantId: string, nama: string) => {
-    const konfirmasi = window.confirm(`Buka kunci ujian untuk "${nama}"? Siswa bisa melanjutkan ujiannya.`)
+  // Buka kunci peserta.
+  const handleBukaKunci = async (
+    participantId: string,
+    nama: string
+  ) => {
+    const konfirmasi = window.confirm(
+      `Buka kunci ujian untuk "${nama}"? Siswa bisa melanjutkan ujiannya.`
+    )
+
     if (!konfirmasi) return
 
     try {
-      const res = await fetch(`/api/proktor/reset`, {
+      const res = await fetch('/api/proktor/reset', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: participantId })
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: participantId,
+        }),
       })
-      if (res.ok) fetchParticipants()
-      else alert('Gagal membuka kunci peserta')
+
+      if (res.ok) {
+        await fetchParticipants(true)
+      } else {
+        const data = await res.json().catch(() => ({}))
+        alert(data.error || 'Gagal membuka kunci peserta')
+      }
     } catch (error) {
       alert('Terjadi kesalahan jaringan')
     }
   }
 
-  const countPelanggaran = (violations: any[]) => {
-    return violations.filter(v => v.level === 'PELANGGARAN').length
+  const countPelanggaran = (participant: Participant) => {
+    return participant.totalPelanggaran || 0
+  }
+
+  const handleRefresh = async () => {
+    await Promise.all([
+      fetchSchedules(),
+      fetchParticipants(true),
+    ])
   }
 
   return (
-    // Pembungkus utama dengan latar belakang terang
     <div className="min-h-screen bg-[#F8FAFC] pb-12">
       <div className="max-w-7xl mx-auto space-y-8 pt-6 px-4 md:px-8">
-        
-        {/* Header */}
-        <div className="flex justify-between items-end">
+
+        {/* HEADER */}
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Dashboard Proktor</h1>
-            <p className="text-sm text-slate-500 mt-1">Pantau jalannya ujian dan rilis token secara real-time.</p>
+            <h1 className="text-2xl font-bold text-slate-900">
+              Dashboard Proktor
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Pantau jalannya ujian dan rilis token secara real-time.
+            </p>
           </div>
-          <div className="text-xs text-slate-400 flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200">
-            <RefreshCw size={12} className="animate-spin text-emerald-500" /> 
-            Update terakhir: {lastUpdated ? lastUpdated.toLocaleTimeString('id-ID') : 'Menghubungkan...'}
+
+          <div className="flex items-center gap-3">
+            <div className="text-xs text-slate-400 flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200">
+              <RefreshCw
+                size={12}
+                className={
+                  refreshing
+                    ? 'animate-spin text-emerald-500'
+                    : 'text-emerald-500'
+                }
+              />
+              Update terakhir:{' '}
+              {lastUpdated
+                ? lastUpdated.toLocaleTimeString('id-ID')
+                : 'Menghubungkan...'}
+            </div>
+
+            <button
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs font-semibold transition-colors"
+            >
+              <RefreshCw
+                size={14}
+                className={refreshing ? 'animate-spin' : ''}
+              />
+              Refresh
+            </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-          
-          {/* KOLOM KIRI */}
+
+          {/* KOLOM KIRI: KONTROL UJIAN */}
           <div className="xl:col-span-1 space-y-4">
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
               <div className="p-5 border-b border-slate-200 bg-slate-50">
                 <h2 className="font-bold text-slate-800 flex items-center gap-2">
-                  <MonitorPlay size={18} className="text-emerald-600"/> Kontrol Ujian
+                  <MonitorPlay
+                    size={18}
+                    className="text-emerald-600"
+                  />
+                  Kontrol Ujian
                 </h2>
               </div>
+
               <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                 {loading ? (
-                  <p className="p-6 text-sm text-slate-500 text-center animate-pulse">Memuat jadwal...</p>
+                  <p className="p-6 text-sm text-slate-500 text-center animate-pulse">
+                    Memuat jadwal...
+                  </p>
+                ) : schedules.length === 0 ? (
+                  <p className="p-6 text-sm text-slate-500 text-center">
+                    Belum ada jadwal ujian.
+                  </p>
                 ) : (
-                  schedules.map(sch => (
+                  schedules.map((sch) => (
                     <div key={sch.id} className="p-5">
                       <div className="flex justify-between items-start mb-3">
                         <div>
-                          <p className="font-bold text-slate-800 text-lg">{sch.subject.nama}</p>
-                          <p className="text-sm text-slate-500">Kelas {sch.gradeLevel}</p>
+                          <p className="font-bold text-slate-800 text-lg">
+                            {sch.subject.nama}
+                          </p>
+                          <p className="text-sm text-slate-500">
+                            Kelas {sch.gradeLevel}
+                          </p>
                         </div>
-                        <span className={`text-xs font-bold px-2.5 py-1 rounded-md border ${sch.status === 'AKTIF' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+
+                        <span
+                          className={`text-xs font-bold px-2.5 py-1 rounded-md border ${
+                            sch.status === 'AKTIF'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
                           {sch.status}
                         </span>
                       </div>
-                      
+
                       {sch.status === 'AKTIF' ? (
                         <div className="mt-4">
-                          <p className="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wider">Token Ujian Aktif:</p>
+                          <p className="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wider">
+                            Token Ujian Aktif:
+                          </p>
+
                           <div className="flex flex-col gap-2">
                             <div className="w-full bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-center font-mono font-bold text-2xl tracking-[0.25em] text-emerald-700 flex items-center justify-center gap-2">
-                              <Key size={18} className="text-emerald-500" /> {sch.token}
+                              <Key
+                                size={18}
+                                className="text-emerald-500"
+                              />
+                              {sch.token}
                             </div>
-                            <button 
-                              onClick={() => handleRilisToken(sch.id, 'SELESAIKAN')}
+
+                            <button
+                              onClick={() =>
+                                handleRilisToken(
+                                  sch.id,
+                                  'SELESAIKAN'
+                                )
+                              }
                               className="w-full py-2 bg-red-50 text-red-600 rounded-lg text-sm font-semibold hover:bg-red-100 transition-colors border border-red-200"
                             >
                               Hentikan Ujian
@@ -192,11 +429,17 @@ export default function ProktorDashboard() {
                           </div>
                         </div>
                       ) : sch.status === 'DRAFT' ? (
-                        <button 
-                          onClick={() => handleRilisToken(sch.id, 'AKTIFKAN')}
+                        <button
+                          onClick={() =>
+                            handleRilisToken(
+                              sch.id,
+                              'AKTIFKAN'
+                            )
+                          }
                           className="w-full mt-2 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm flex items-center justify-center gap-2"
                         >
-                          <Play size={16} /> Rilis Token & Aktifkan
+                          <Play size={16} />
+                          Rilis Token & Aktifkan
                         </button>
                       ) : null}
                     </div>
@@ -206,18 +449,23 @@ export default function ProktorDashboard() {
             </div>
           </div>
 
-          {/* KOLOM KANAN */}
+          {/* KOLOM KANAN: MONITORING */}
           <div className="xl:col-span-2 space-y-6">
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
-              <div className="p-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
+              <div className="p-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center gap-3">
                 <h2 className="font-bold text-slate-800 flex items-center gap-2">
-                  <Activity size={18} className="text-emerald-600"/> Live Monitoring Peserta
+                  <Activity
+                    size={18}
+                    className="text-emerald-600"
+                  />
+                  Live Monitoring Peserta
                 </h2>
-                <span className="bg-emerald-100 text-emerald-700 text-xs font-bold px-3 py-1 rounded-full border border-emerald-200">
+
+                <span className="bg-emerald-100 text-emerald-700 text-xs font-bold px-3 py-1 rounded-full border border-emerald-200 whitespace-nowrap">
                   {participants.length} Peserta Terpantau
                 </span>
               </div>
-              
+
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse whitespace-nowrap">
                   <thead>
@@ -229,45 +477,94 @@ export default function ProktorDashboard() {
                       <th className="px-5 py-4 text-right">Aksi</th>
                     </tr>
                   </thead>
+
                   <tbody className="divide-y divide-slate-100">
                     {loading ? (
-                      <tr><td colSpan={5} className="px-5 py-12 text-center text-slate-500 animate-pulse">Menghubungkan...</td></tr>
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="px-5 py-12 text-center text-slate-500 animate-pulse"
+                        >
+                          Menghubungkan...
+                        </td>
+                      </tr>
                     ) : participants.length === 0 ? (
-                      <tr><td colSpan={5} className="px-5 py-16 text-center text-slate-500"><MonitorPlay size={40} className="mx-auto text-slate-300 mb-3" />Belum ada peserta yang masuk ujian.</td></tr>
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="px-5 py-16 text-center text-slate-500"
+                        >
+                          <MonitorPlay
+                            size={40}
+                            className="mx-auto text-slate-300 mb-3"
+                          />
+                          Belum ada peserta yang masuk ujian.
+                        </td>
+                      </tr>
                     ) : (
-                      participants.map(p => {
-                        const totalPelanggaran = countPelanggaran(p.violations)
-                        const namaPeserta = p.user?.nama || 'Siswa (Dihapus)'
-                        const kelasPeserta = p.user?.gradeLevel || '-'
-                        const mapelPeserta = p.schedule?.subject?.nama || 'Mapel (Dihapus)'
+                      participants.map((p) => {
+                        const totalPelanggaran =
+                          countPelanggaran(p)
+
+                        const namaPeserta =
+                          p.user?.nama || 'Siswa (Dihapus)'
+
+                        const kelasPeserta =
+                          p.user?.gradeLevel || '-'
+
+                        const mapelPeserta =
+                          p.schedule?.subject?.nama ||
+                          'Mapel (Dihapus)'
 
                         return (
-                          <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                            <td className="px-5 py-4 font-semibold text-slate-800">{namaPeserta}</td>
-                            <td className="px-5 py-4 text-sm text-slate-600">{kelasPeserta}</td>
-                            <td className="px-5 py-4 text-sm text-slate-600">{mapelPeserta}</td>
+                          <tr
+                            key={p.id}
+                            className="hover:bg-slate-50 transition-colors"
+                          >
+                            <td className="px-5 py-4 font-semibold text-slate-800">
+                              {namaPeserta}
+                            </td>
+
+                            <td className="px-5 py-4 text-sm text-slate-600">
+                              {kelasPeserta}
+                            </td>
+
+                            <td className="px-5 py-4 text-sm text-slate-600">
+                              {mapelPeserta}
+                            </td>
+
                             <td className="px-5 py-4 text-center">
                               {p.status === 'SELESAI' ? (
                                 <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300">
-                                  <CheckCircle size={14} /> Selesai
+                                  <CheckCircle size={14} />
+                                  Selesai
                                 </span>
                               ) : p.status === 'DIHENTIKAN' ? (
                                 <span className="inline-flex items-center gap-1.5 bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm">
-                                  <ShieldAlert size={14} /> Dihentikan
+                                  <ShieldAlert size={14} />
+                                  Dihentikan
                                 </span>
                               ) : totalPelanggaran >= 2 ? (
                                 <span className="inline-flex items-center gap-1.5 bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-red-300 animate-pulse">
-                                  <ShieldAlert size={14} /> {totalPelanggaran} Pelanggaran
+                                  <ShieldAlert size={14} />
+                                  {totalPelanggaran} Pelanggaran
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-emerald-200">
-                                  <CheckCircle size={14} /> Sedang Ujian
+                                  <CheckCircle size={14} />
+                                  Sedang Ujian
                                 </span>
                               )}
                             </td>
+
                             <td className="px-5 py-4 text-right">
-                              <button 
-                                onClick={() => handleBukaKunci(p.id, namaPeserta)}
+                              <button
+                                onClick={() =>
+                                  handleBukaKunci(
+                                    p.id,
+                                    namaPeserta
+                                  )
+                                }
                                 className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-200"
                                 title="Buka Kunci / Lanjutkan Ujian"
                               >
@@ -283,20 +580,30 @@ export default function ProktorDashboard() {
               </div>
             </div>
 
-            {/* NOTICE PERINGATAN DENGAN DESAIN LEBIH BAIK */}
+            {/* PERINGATAN */}
             <div className="bg-red-50 border-l-4 border-red-500 p-5 rounded-r-xl shadow-sm flex gap-4 items-start">
               <div className="p-2 bg-red-100 rounded-full shrink-0">
-                <ShieldAlert size={20} className="text-red-600" />
+                <ShieldAlert
+                  size={20}
+                  className="text-red-600"
+                />
               </div>
+
               <div>
-                <h3 className="font-bold text-red-800 mb-1">Perhatian Proktor</h3>
+                <h3 className="font-bold text-red-800 mb-1">
+                  Perhatian Proktor
+                </h3>
+
                 <p className="text-sm text-red-700 leading-relaxed">
-                  Peserta yang mendapatkan <strong>2 Pelanggaran</strong> akan otomatis dihentikan ujiannya oleh sistem. 
-                  Jika siswa terlanjur keluar atau ingin mengulang, klik ikon Gembok Terbuka (Unlock) agar mereka bisa login kembali dan melanjutkan dari soal terakhir.
+                  Peserta yang mendapatkan{' '}
+                  <strong>2 Pelanggaran</strong> akan otomatis
+                  dihentikan ujiannya oleh sistem. Jika siswa
+                  terlanjur keluar atau ingin mengulang, klik ikon
+                  Gembok Terbuka (Unlock) agar mereka bisa login
+                  kembali dan melanjutkan dari soal terakhir.
                 </p>
               </div>
             </div>
-
           </div>
         </div>
       </div>
