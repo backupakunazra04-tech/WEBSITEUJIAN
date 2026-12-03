@@ -558,18 +558,20 @@ export default function ProktorDashboard() {
                             </td>
 
                             <td className="px-5 py-4 text-right">
-                              <button
-                                onClick={() =>
-                                  handleBukaKunci(
-                                    p.id,
-                                    namaPeserta
-                                  )
-                                }
-                                className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-200"
-                                title="Buka Kunci / Lanjutkan Ujian"
-                              >
-                                <Unlock size={16} />
-                              </button>
+                              {p.status === 'DIHENTIKAN' && (
+                                <button
+                                  onClick={() =>
+                                    handleBukaKunci(
+                                      p.id,
+                                      namaPeserta
+                                    )
+                                  }
+                                  className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-200"
+                                  title="Buka Kunci / Lanjutkan Ujian"
+                                >
+                                  <Unlock size={16} />
+                                </button>
+                              )}
                             </td>
                           </tr>
                         )

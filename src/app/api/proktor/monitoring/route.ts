@@ -5,12 +5,14 @@ import { getSession } from '@/lib/auth'
 
 export async function GET() {
   try {
+    // 1. Validasi sesi Proktor
     const session = await getSession()
 
     if (
       !session ||
       session.role !== 'PROKTOR' ||
-      typeof session.userId !== 'string'
+      typeof session.userId !== 'string' ||
+      !session.userId
     ) {
       return NextResponse.json(
         { error: 'Akses ditolak' },
@@ -21,11 +23,16 @@ export async function GET() {
       )
     }
 
-    // Ambil peserta yang sudah mulai ujian.
+    // 2. Ambil peserta hanya dari jadwal yang sedang AKTIF
     const participants = await prisma.examParticipant.findMany({
       where: {
         status: {
           in: ['SEDANG_UJIAN', 'SELESAI', 'DIHENTIKAN'],
+        },
+        schedule: {
+          is: {
+            status: 'AKTIF',
+          },
         },
       },
       select: {
@@ -59,26 +66,28 @@ export async function GET() {
       ],
     })
 
-    // Hitung jumlah pelanggaran langsung di database.
+    // 3. Hitung pelanggaran langsung di database
     const participantIds = participants.map(
       (participant) => participant.id
     )
 
-    const violationCounts = participantIds.length > 0
-      ? await prisma.violation.groupBy({
-          by: ['participantId'],
-          where: {
-            participantId: {
-              in: participantIds,
+    const violationCounts =
+      participantIds.length > 0
+        ? await prisma.violation.groupBy({
+            by: ['participantId'],
+            where: {
+              participantId: {
+                in: participantIds,
+              },
+              level: 'PELANGGARAN',
             },
-            level: 'PELANGGARAN',
-          },
-          _count: {
-            _all: true,
-          },
-        })
-      : []
+            _count: {
+              _all: true,
+            },
+          })
+        : []
 
+    // 4. Buat pemetaan jumlah pelanggaran
     const countMap = new Map(
       violationCounts.map((item) => [
         item.participantId,
@@ -86,12 +95,14 @@ export async function GET() {
       ])
     )
 
+    // 5. Gabungkan data peserta dan pelanggaran
     const result = participants.map((participant) => ({
       ...participant,
       totalPelanggaran:
         countMap.get(participant.id) ?? 0,
     }))
 
+    // 6. Kirim hasil monitoring
     return NextResponse.json(
       {
         success: true,
@@ -110,7 +121,9 @@ export async function GET() {
       { error: 'Gagal mengambil data monitoring' },
       {
         status: 500,
-        headers: { 'Cache-Control': 'no-store' },
+        headers: {
+          'Cache-Control': 'no-store',
+        },
       }
     )
   }
