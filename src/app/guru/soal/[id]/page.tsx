@@ -304,83 +304,374 @@ function BuatSoalContent() {
   // ==========================================
   // IMPORT EXCEL (KOLOM NO DIIABAIKAN)
   // ==========================================
-  const handleImportExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
 
-    const reader = new FileReader()
-    reader.onload = async (event) => {
-      try {
-        const data = new Uint8Array(event.target?.result as ArrayBuffer)
-        const workbook = XLSX.read(data, { type: 'array' })
-        const sheetName = workbook.SheetNames.includes('Data Soal') ? 'Data Soal' : workbook.SheetNames[0]
-        const worksheet = workbook.Sheets[sheetName]
-        const jsonData = XLSX.utils.sheet_to_json(worksheet) as any[]
+    
+    const handleImportExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const input = e.currentTarget
+      const file = input.files?.[0]
 
-        if (jsonData.length === 0) return alert('File Excel kosong.')
+      if (!file) return
 
-        setIsSubmitting(true)
-        let successCount = 0
-        
-        for (const row of jsonData) {
-          const tipe = row['Tipe'] || 'PG'
-          const stimulus = row['Stimulus'] || ''
-          const teks = row['Pertanyaan']
-          const gambarUrlSoal = row['URL Gambar Soal'] || ''
-          
-          if (!teks) continue 
+      if (isSubmitting) {
+        input.value = ''
+        return
+      }
 
-          const options = []
-          if (tipe === 'PG' || tipe === 'PG_MULTI') {
-            const kunciPG = (row['Kunci PG'] || '').toUpperCase()
-            const opts = ['A', 'B', 'C', 'D', 'E']
-            for (const opt of opts) {
-              const teksOpsi = row[`Teks ${opt}`]
-              const urlOpsi = row[`URL Gambar ${opt}`] || ''
-              if (teksOpsi || urlOpsi) {
-                options.push({ teks: teksOpsi || '', gambarUrl: urlOpsi, isCorrect: kunciPG.includes(opt) })
+      setIsSubmitting(true)
+
+      const reader = new FileReader()
+
+      reader.onload = async (event) => {
+        try {
+          const fileData = event.target?.result
+
+          if (!(fileData instanceof ArrayBuffer)) {
+            throw new Error('File Excel tidak dapat dibaca.')
+          }
+
+          const data = new Uint8Array(fileData)
+
+          const workbook = XLSX.read(data, {
+            type: 'array'
+          })
+
+          if (!workbook.SheetNames.includes('Data Soal')) {
+            throw new Error(
+              'Sheet "Data Soal" tidak ditemukan. Gunakan template Excel yang benar.'
+            )
+          }
+
+          const worksheet = workbook.Sheets['Data Soal']
+
+          if (!worksheet) {
+            throw new Error('Sheet Data Soal tidak dapat dibaca.')
+          }
+
+          const jsonData = XLSX.utils.sheet_to_json(
+            worksheet,
+            {
+              defval: '',
+              raw: false
+            }
+          ) as Record<string, any>[]
+
+          if (jsonData.length === 0) {
+            throw new Error('Sheet Data Soal masih kosong.')
+          }
+
+          const getText = (value: unknown): string => {
+            return String(value ?? '').trim()
+          }
+
+          type ImportedQuestion = {
+            tipe: string
+            stimulus: string
+            teks: string
+            gambarUrl: string
+            kunciEssay: string
+            poin: number
+            options: {
+              teks: string
+              gambarUrl: string
+              isCorrect: boolean
+            }[]
+          }
+
+          const importedQuestions: ImportedQuestion[] = []
+          const invalidRows: string[] = []
+
+          // ==========================================
+          // MEMBACA DAN MEMVALIDASI DATA EXCEL
+          // ==========================================
+
+          jsonData.forEach((row, index) => {
+            const nomorBaris = index + 2
+
+            const isEmptyRow = Object.values(row).every(
+              (value) => getText(value) === ''
+            )
+
+            if (isEmptyRow) return
+
+            const tipe = getText(row['Tipe'] || 'PG').toUpperCase()
+            const stimulus = getText(row['Stimulus'])
+            const teks = getText(row['Pertanyaan'])
+            const gambarUrlSoal = getText(row['URL Gambar Soal'])
+
+            if (!teks) {
+              invalidRows.push(`Baris ${nomorBaris}: Pertanyaan kosong`)
+              return
+            }
+
+            const tipeValid = [
+              'PG',
+              'PG_MULTI',
+              'BENAR_SALAH',
+              'ESSAY'
+            ]
+
+            if (!tipeValid.includes(tipe)) {
+              invalidRows.push(
+                `Baris ${nomorBaris}: Tipe "${tipe}" tidak dikenal`
+              )
+              return
+            }
+
+            const options: ImportedQuestion['options'] = []
+
+            // ==========================================
+            // PILIHAN GANDA DAN PG MULTI
+            // ==========================================
+
+            if (tipe === 'PG' || tipe === 'PG_MULTI') {
+              const kunciPG = getText(row['Kunci PG'])
+                .toUpperCase()
+                .split(/[,;\s]+/)
+                .filter(Boolean)
+
+              const kunciSet = new Set(kunciPG)
+              const daftarPilihan = ['A', 'B', 'C', 'D', 'E']
+              const pilihanTersedia = new Set<string>()
+
+              for (const huruf of daftarPilihan) {
+                const teksOpsi = getText(row[`Teks ${huruf}`])
+                const urlOpsi = getText(row[`URL Gambar ${huruf}`])
+
+                if (teksOpsi || urlOpsi) {
+                  pilihanTersedia.add(huruf)
+
+                  options.push({
+                    teks: teksOpsi,
+                    gambarUrl: urlOpsi,
+                    isCorrect: kunciSet.has(huruf)
+                  })
+                }
+              }
+
+              if (options.length < 2) {
+                invalidRows.push(
+                  `Baris ${nomorBaris}: Pilihan jawaban minimal harus 2`
+                )
+                return
+              }
+
+              if (kunciSet.size === 0) {
+                invalidRows.push(
+                  `Baris ${nomorBaris}: Kunci PG belum diisi`
+                )
+                return
+              }
+
+              const kunciTidakValid = [...kunciSet].some(
+                (huruf) => !daftarPilihan.includes(huruf)
+              )
+
+              if (kunciTidakValid) {
+                invalidRows.push(
+                  `Baris ${nomorBaris}: Kunci PG harus menggunakan A-E`
+                )
+                return
+              }
+
+              const kunciTidakAda = [...kunciSet].some(
+                (huruf) => !pilihanTersedia.has(huruf)
+              )
+
+              if (kunciTidakAda) {
+                invalidRows.push(
+                  `Baris ${nomorBaris}: Kunci jawaban menunjuk pilihan kosong`
+                )
+                return
+              }
+
+              if (tipe === 'PG' && kunciSet.size !== 1) {
+                invalidRows.push(
+                  `Baris ${nomorBaris}: PG hanya boleh memiliki satu kunci jawaban`
+                )
+                return
               }
             }
-          } else if (tipe === 'BENAR_SALAH') {
-            const kunciArray = (row['Kunci B/S'] || '').toString().split(',').map((s: string) => s.trim())
-            const pernyataanKeys = [1, 2, 3, 4]
-            pernyataanKeys.forEach((num, index) => {
-              const teksPernyataan = row[`Pernyataan ${num}`]
-              const urlPernyataan = row[`URL Gambar P${num}`] || ''
-              if (teksPernyataan || urlPernyataan) {
-                options.push({ teks: teksPernyataan || '', gambarUrl: urlPernyataan, isCorrect: kunciArray[index] === '1' })
+
+            // ==========================================
+            // BENAR / SALAH
+            // ==========================================
+
+            else if (tipe === 'BENAR_SALAH') {
+              const kunciArray = getText(row['Kunci B/S'])
+                .split(/[,;\s]+/)
+                .filter(Boolean)
+
+              for (let i = 1; i <= 4; i++) {
+                const teksPernyataan = getText(
+                  row[`Pernyataan ${i}`]
+                )
+
+                const urlPernyataan = getText(
+                  row[`URL Gambar P${i}`]
+                )
+
+                if (teksPernyataan || urlPernyataan) {
+                  const kunci = kunciArray[i - 1]
+
+                  if (kunci !== '1' && kunci !== '0') {
+                    invalidRows.push(
+                      `Baris ${nomorBaris}: Kunci B/S pernyataan ${i} harus 1 atau 0`
+                    )
+                    return
+                  }
+
+                  options.push({
+                    teks: teksPernyataan,
+                    gambarUrl: urlPernyataan,
+                    isCorrect: kunci === '1'
+                  })
+                }
               }
+
+              if (options.length === 0) {
+                invalidRows.push(
+                  `Baris ${nomorBaris}: Pernyataan Benar/Salah belum diisi`
+                )
+                return
+              }
+            }
+
+            // ==========================================
+            // POIN DAN DATA SOAL
+            // ==========================================
+
+            const poinNumber = Number(row['Poin'])
+            const poin =
+              Number.isInteger(poinNumber) && poinNumber > 0
+                ? poinNumber
+                : 1
+
+            importedQuestions.push({
+              tipe,
+              stimulus,
+              teks,
+              gambarUrl: gambarUrlSoal,
+              kunciEssay: '',
+              poin,
+              options
             })
+          })
+
+          // ==========================================
+          // VALIDASI SEBELUM MENIMPA
+          // ==========================================
+
+          if (invalidRows.length > 0) {
+            const laporan = [
+              'IMPORT DIBATALKAN',
+              '',
+              'Masih ditemukan baris Excel yang tidak valid.',
+              'Soal lama TIDAK diubah.',
+              '',
+              ...invalidRows.slice(0, 20)
+            ]
+
+            if (invalidRows.length > 20) {
+              laporan.push(
+                `Dan ${invalidRows.length - 20} kesalahan lainnya.`
+              )
+            }
+
+            throw new Error(laporan.join('\n'))
           }
 
-          if (options.length > 0 || tipe === 'ESSAY') {
-            await fetch('/api/guru/questions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                scheduleId, tipe, stimulus, teks,
-                gambarUrl: gambarUrlSoal,
-                kunciEssay: '', 
-                poin: row['Poin'] || 1,
-                options
-              })
-            })
-            successCount++
+          if (importedQuestions.length === 0) {
+            throw new Error('Tidak ada soal valid untuk diimport.')
           }
+
+          if (importedQuestions.length > 100) {
+            throw new Error(
+              'Maksimal 100 soal dalam satu kali import.'
+            )
+          }
+
+          // ==========================================
+          // KONFIRMASI PENGGANTIAN SOAL
+          // ==========================================
+
+          const konfirmasi = window.confirm(
+            `PERINGATAN: TIMPA SELURUH SOAL\n\n` +
+            `Soal lama: ${questions.length}\n` +
+            `Soal baru: ${importedQuestions.length}\n\n` +
+            `Semua soal lama pada jadwal ini akan diganti dengan soal dari Excel.\n\n` +
+            `Proses hanya dapat dilakukan jika jadwal masih DRAFT dan belum memiliki peserta.\n\n` +
+            `Apakah kamu yakin ingin melanjutkan?`
+          )
+
+          if (!konfirmasi) {
+            return
+          }
+
+          // ==========================================
+          // KIRIM SELURUH SOAL DALAM SATU PERMINTAAN
+          // ==========================================
+
+          const res = await fetch('/api/guru/questions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              scheduleId,
+              replace: true,
+              questions: importedQuestions
+            })
+          })
+
+          const result = await res.json().catch(() => ({}))
+
+          if (
+            !res.ok ||
+            result.success !== true ||
+            result.replaced !== true ||
+            result.createdCount !== importedQuestions.length
+          ) {
+            throw new Error(
+              result.error || 'Server gagal mengganti seluruh soal.'
+            )
+          }
+
+          // ==========================================
+          // PERBARUI DAFTAR SOAL
+          // ==========================================
+
+          await fetchQuestions()
+
+          alert(
+            `BERHASIL MENIMPA SOAL!\n\n` +
+            `Jumlah soal lama: ${questions.length}\n` +
+            `Jumlah soal baru: ${result.createdCount}\n\n` +
+            `Seluruh soal berhasil diganti.`
+          )
+
+        } catch (err: any) {
+          console.error('Import Excel Error:', err)
+
+          alert(
+            err.message || 'Gagal memproses file Excel.'
+          )
+
+        } finally {
+          setIsSubmitting(false)
+          input.value = ''
         }
-        
-        alert(`Berhasil mengimport ${successCount} soal!`)
-        fetchQuestions() 
-      } catch (err) {
-        console.error(err)
-        alert('Gagal memproses file Excel. Pastikan format sesuai.')
-      } finally {
-        setIsSubmitting(false)
-        e.target.value = '' 
       }
+
+      reader.onerror = () => {
+        alert('Gagal membaca file Excel.')
+        setIsSubmitting(false)
+        input.value = ''
+      }
+
+      reader.readAsArrayBuffer(file)
     }
-    reader.readAsArrayBuffer(file)
-  }
+
+
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -405,7 +696,14 @@ function BuatSoalContent() {
           </button>
 
           <div>
-            <input type="file" accept=".xlsx, .xls, .csv" id="import-excel" className="hidden" onChange={handleImportExcel} />
+            <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  id="import-excel"
+                  className="hidden"
+                  onChange={handleImportExcel}
+                  disabled={isSubmitting}
+                />
             <label htmlFor="import-excel" className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition-all cursor-pointer">
               <Upload size={18} /> Import Excel
             </label>
