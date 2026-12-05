@@ -11,6 +11,8 @@ import {
   ShieldAlert,
   List,
   WifiOff,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 
 function UjianContent() {
@@ -44,6 +46,8 @@ function UjianContent() {
   // State Anti-Curang & Koneksi
   const [isTabHidden, setIsTabHidden] = useState(false)
   const [isOnline, setIsOnline] = useState(true)
+  // State Sidebar Navigasi
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true)
 
   // Referensi autosave
   const jawabanRef = useRef<Record<string, string>>({})
@@ -992,62 +996,56 @@ function UjianContent() {
         </div>
       )}
 
-      {/* LAYOUT UJIAN */}
-      <div className="flex-1 max-w-7xl w-full mx-auto p-3 md:p-6 flex flex-col lg:flex-row gap-4 md:gap-6 mt-2 md:mt-4">
+      
+        {/* LAYOUT UJIAN */}
+        <div className="flex-1 max-w-7xl w-full mx-auto p-3 md:p-6 flex flex-col lg:flex-row gap-4 md:gap-6 mt-2 md:mt-4">
 
-        {/* KOLOM SOAL */}
-        <div className="flex-1 space-y-4 md:space-y-6">
-          {questions.length === 0 ? (
-            <div className="bg-white p-8 md:p-12 rounded-2xl shadow-sm border border-slate-200 text-center text-slate-500">
-              <ShieldAlert size={40} className="mx-auto text-amber-400 mb-4" />
+          {/* KOLOM SOAL */}
+          <div className="flex-1 min-w-0 space-y-4 md:space-y-6">
+            {questions.length === 0 ? (
+              <div className="bg-white p-8 md:p-12 rounded-2xl shadow-sm border border-slate-200 text-center text-slate-500">
+                <ShieldAlert size={40} className="mx-auto text-amber-400 mb-4" />
+                <h2 className="text-lg font-bold text-slate-800 mb-2">
+                  Soal Tidak Ditemukan
+                </h2>
+                <p>Guru belum memasukkan soal untuk ujian ini.</p>
+              </div>
+            ) : (
+              questions.map((q, idx) => (
+                <div
+                  key={q.id}
+                  id={`soal-${idx}`}
+                  className="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-slate-200 scroll-mt-20 md:scroll-mt-24"
+                >
+                  <div className="flex gap-2 md:gap-4">
+                    <span className="font-bold text-slate-400 text-base md:text-lg">
+                      {idx + 1}.
+                    </span>
 
-              <h2 className="text-lg font-bold text-slate-800 mb-2">
-                Soal Tidak Ditemukan
-              </h2>
+                    <div className="flex-1 overflow-hidden">
+                      {q.stimulus && (
+                        <div className="bg-blue-50 p-3 md:p-4 rounded-xl border border-blue-200 mb-4 text-slate-800 text-sm md:text-base whitespace-pre-wrap">
+                          <p className="text-xs font-bold text-blue-800 mb-2">
+                            Stimulus / Teks Bacaan:
+                          </p>
+                          {q.stimulus}
+                        </div>
+                      )}
 
-              <p>Guru belum memasukkan soal untuk ujian ini.</p>
-            </div>
-          ) : (
-            questions.map((q, idx) => (
-              <div
-                key={q.id}
-                id={`soal-${idx}`}
-                className="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-slate-200 scroll-mt-20 md:scroll-mt-24"
-              >
-                <div className="flex gap-2 md:gap-4">
-                  <span className="font-bold text-slate-400 text-base md:text-lg">
-                    {idx + 1}.
-                  </span>
+                      <p className="text-slate-800 text-base md:text-lg mb-3 md:mb-4 font-medium">
+                        {q.teks}
+                      </p>
 
-                  <div className="flex-1 overflow-hidden">
+                      {q.gambarUrl && (
+                        <img
+                          src={q.gambarUrl}
+                          alt="Gambar Soal"
+                          className="max-h-48 md:max-h-64 rounded-lg mb-3 md:mb-4 border object-contain"
+                        />
+                      )}
 
-                    {/* STIMULUS */}
-                    {q.stimulus && (
-                      <div className="bg-blue-50 p-3 md:p-4 rounded-xl border border-blue-200 mb-4 text-slate-800 text-sm md:text-base whitespace-pre-wrap">
-                        <p className="text-xs font-bold text-blue-800 mb-2">
-                          Stimulus / Teks Bacaan:
-                        </p>
-                        {q.stimulus}
-                      </div>
-                    )}
-
-                    <p className="text-slate-800 text-base md:text-lg mb-3 md:mb-4 font-medium">
-                      {q.teks}
-                    </p>
-
-                    {q.gambarUrl && (
-                      <img
-                        src={q.gambarUrl}
-                        alt="Gambar Soal"
-                        className="max-h-48 md:max-h-64 rounded-lg mb-3 md:mb-4 border object-contain"
-                      />
-                    )}
-
-                    <div className="space-y-3 mt-3 md:mt-4">
-
-                      {/* ESSAY */}
-                      {q.tipe === 'ESSAY' ? (
-                        <div>
+                      <div className="space-y-3 mt-3 md:mt-4">
+                        {q.tipe === 'ESSAY' ? (
                           <textarea
                             rows={4}
                             disabled={isSubmitting}
@@ -1056,225 +1054,236 @@ function UjianContent() {
                             value={jawaban[q.id] || ''}
                             onChange={(e) => handleJawab(q.id, e.target.value)}
                           />
-                        </div>
-                      ) : q.tipe === 'BENAR_SALAH' ? (
-
-                        /* BENAR SALAH */
-                        <div className="border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
-                          <div className="min-w-[400px]">
-                            <div className="grid grid-cols-12 gap-2 bg-slate-100 p-2 md:p-3 text-xs md:text-sm font-bold text-slate-700">
-                              <div className="col-span-7 md:col-span-8">
-                                Pernyataan
+                        ) : q.tipe === 'BENAR_SALAH' ? (
+                          <div className="border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
+                            <div className="min-w-[400px]">
+                              <div className="grid grid-cols-12 gap-2 bg-slate-100 p-2 md:p-3 text-xs md:text-sm font-bold text-slate-700">
+                                <div className="col-span-7 md:col-span-8">
+                                  Pernyataan
+                                </div>
+                                <div className="col-span-2 text-center">Benar</div>
+                                <div className="col-span-2 text-center">Salah</div>
                               </div>
 
-                              <div className="col-span-2 text-center">
-                                Benar
-                              </div>
-
-                              <div className="col-span-2 text-center">
-                                Salah
-                              </div>
-                            </div>
-
-                            <div className="divide-y divide-slate-200">
-                              {q.options.map((opt: any) => {
-                                const currentAnswers = (
-                                  jawaban[q.id] || ''
-                                ).split(',').filter(Boolean)
-
-                                const thisAnswer = currentAnswers.find(
-                                  (answer: string) =>
-                                    answer.startsWith(`${opt.id}:`)
-                                )
-
-                                const isBenar = thisAnswer?.endsWith(':true')
-                                const isSalah = thisAnswer?.endsWith(':false')
-
-                                return (
-                                  <div
-                                    key={opt.id}
-                                    className="grid grid-cols-12 gap-2 p-2 md:p-3 items-center hover:bg-slate-50"
-                                  >
-                                    <div className="col-span-7 md:col-span-8 text-sm md:text-base text-slate-800">
-                                      {opt.teks}
-
-                                      {opt.gambarUrl && (
-                                        <img
-                                          src={opt.gambarUrl}
-                                          alt="Gambar Pernyataan"
-                                          className="mt-1 md:mt-2 h-16 md:h-24 object-contain rounded border"
-                                        />
-                                      )}
-                                    </div>
-
-                                    <div className="col-span-2 flex justify-center">
-                                      <input
-                                        type="radio"
-                                        name={`bs-${opt.id}`}
-                                        checked={!!isBenar}
-                                        disabled={isSubmitting}
-                                        onChange={() => {
-                                          const others = currentAnswers.filter(
-                                            (answer: string) =>
-                                              !answer.startsWith(`${opt.id}:`)
-                                          )
-
-                                          handleJawab(
-                                            q.id,
-                                            [...others, `${opt.id}:true`].join(',')
-                                          )
-                                        }}
-                                        className="w-5 h-5 md:w-6 md:h-6 accent-emerald-600 cursor-pointer"
-                                      />
-                                    </div>
-
-                                    <div className="col-span-2 flex justify-center">
-                                      <input
-                                        type="radio"
-                                        name={`bs-${opt.id}`}
-                                        checked={!!isSalah}
-                                        disabled={isSubmitting}
-                                        onChange={() => {
-                                          const others = currentAnswers.filter(
-                                            (answer: string) =>
-                                              !answer.startsWith(`${opt.id}:`)
-                                          )
-
-                                          handleJawab(
-                                            q.id,
-                                            [...others, `${opt.id}:false`].join(',')
-                                          )
-                                        }}
-                                        className="w-5 h-5 md:w-6 md:h-6 accent-red-600 cursor-pointer"
-                                      />
-                                    </div>
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        </div>
-
-                      ) : (
-
-                        /* PG & PG MULTI */
-                        q.options.map((opt: any) => (
-                          <label
-                            key={opt.id}
-                            className="flex items-start gap-2 md:gap-3 p-2.5 md:p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors"
-                          >
-                            <input
-                              type={q.tipe === 'PG' ? 'radio' : 'checkbox'}
-                              name={`q-${q.id}`}
-                              value={opt.id}
-                              disabled={isSubmitting}
-                              checked={
-                                q.tipe === 'PG_MULTI'
-                                  ? (jawaban[q.id] || '').split(',').includes(opt.id)
-                                  : jawaban[q.id] === opt.id
-                              }
-                              onChange={(e) => {
-                                if (q.tipe === 'PG') {
-                                  handleJawab(q.id, opt.id)
-                                } else {
-                                  let current = (
+                              <div className="divide-y divide-slate-200">
+                                {q.options.map((opt: any) => {
+                                  const currentAnswers = (
                                     jawaban[q.id] || ''
                                   ).split(',').filter(Boolean)
 
-                                  if (e.target.checked) {
-                                    current.push(opt.id)
-                                  } else {
-                                    current = current.filter(
-                                      (id) => id !== opt.id
-                                    )
-                                  }
+                                  const thisAnswer = currentAnswers.find(
+                                    (answer: string) =>
+                                      answer.startsWith(`${opt.id}:`)
+                                  )
 
-                                  handleJawab(q.id, current.join(','))
-                                }
-                              }}
-                              className="w-4 h-4 md:w-5 md:h-5 mt-0.5 md:mt-1 accent-emerald-600 shrink-0"
-                            />
+                                  const isBenar = thisAnswer?.endsWith(':true')
+                                  const isSalah = thisAnswer?.endsWith(':false')
 
-                            <div className="flex-1">
-                              <span className="text-sm md:text-base text-slate-700">
-                                {opt.teks}
-                              </span>
+                                  return (
+                                    <div
+                                      key={opt.id}
+                                      className="grid grid-cols-12 gap-2 p-2 md:p-3 items-center hover:bg-slate-50"
+                                    >
+                                      <div className="col-span-7 md:col-span-8 text-sm md:text-base text-slate-800">
+                                        {opt.teks}
+                                        {opt.gambarUrl && (
+                                          <img
+                                            src={opt.gambarUrl}
+                                            alt="Gambar Pernyataan"
+                                            className="mt-1 md:mt-2 h-16 md:h-24 object-contain rounded border"
+                                          />
+                                        )}
+                                      </div>
 
-                              {opt.gambarUrl && (
-                                <img
-                                  src={opt.gambarUrl}
-                                  alt="Gambar Pilihan"
-                                  className="mt-1 md:mt-2 h-20 md:h-32 object-contain rounded border"
-                                />
-                              )}
+                                      <div className="col-span-2 flex justify-center">
+                                        <input
+                                          type="radio"
+                                          name={`bs-${opt.id}`}
+                                          checked={!!isBenar}
+                                          disabled={isSubmitting}
+                                          onChange={() => {
+                                            const others = currentAnswers.filter(
+                                              (answer: string) =>
+                                                !answer.startsWith(`${opt.id}:`)
+                                            )
+                                            handleJawab(
+                                              q.id,
+                                              [...others, `${opt.id}:true`].join(',')
+                                            )
+                                          }}
+                                          className="w-5 h-5 md:w-6 md:h-6 accent-emerald-600 cursor-pointer"
+                                        />
+                                      </div>
+
+                                      <div className="col-span-2 flex justify-center">
+                                        <input
+                                          type="radio"
+                                          name={`bs-${opt.id}`}
+                                          checked={!!isSalah}
+                                          disabled={isSubmitting}
+                                          onChange={() => {
+                                            const others = currentAnswers.filter(
+                                              (answer: string) =>
+                                                !answer.startsWith(`${opt.id}:`)
+                                            )
+                                            handleJawab(
+                                              q.id,
+                                              [...others, `${opt.id}:false`].join(',')
+                                            )
+                                          }}
+                                          className="w-5 h-5 md:w-6 md:h-6 accent-red-600 cursor-pointer"
+                                        />
+                                      </div>
+                                    </div>
+                                  )
+                                })}
+                              </div>
                             </div>
-                          </label>
-                        ))
-                      )}
+                          </div>
+                        ) : (
+                          q.options.map((opt: any) => (
+                            <label
+                              key={opt.id}
+                              className="flex items-start gap-2 md:gap-3 p-2.5 md:p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition-colors"
+                            >
+                              <input
+                                type={q.tipe === 'PG' ? 'radio' : 'checkbox'}
+                                name={`q-${q.id}`}
+                                value={opt.id}
+                                disabled={isSubmitting}
+                                checked={
+                                  q.tipe === 'PG_MULTI'
+                                    ? (jawaban[q.id] || '').split(',').includes(opt.id)
+                                    : jawaban[q.id] === opt.id
+                                }
+                                onChange={(e) => {
+                                  if (q.tipe === 'PG') {
+                                    handleJawab(q.id, opt.id)
+                                  } else {
+                                    let current = (
+                                      jawaban[q.id] || ''
+                                    ).split(',').filter(Boolean)
+
+                                    if (e.target.checked) {
+                                      current.push(opt.id)
+                                    } else {
+                                      current = current.filter(
+                                        (id) => id !== opt.id
+                                      )
+                                    }
+
+                                    handleJawab(q.id, current.join(','))
+                                  }
+                                }}
+                                className="w-4 h-4 md:w-5 md:h-5 mt-0.5 md:mt-1 accent-emerald-600 shrink-0"
+                              />
+
+                              <div className="flex-1">
+                                <span className="text-sm md:text-base text-slate-700">
+                                  {opt.teks}
+                                </span>
+
+                                {opt.gambarUrl && (
+                                  <img
+                                    src={opt.gambarUrl}
+                                    alt="Gambar Pilihan"
+                                    className="mt-1 md:mt-2 h-20 md:h-32 object-contain rounded border"
+                                  />
+                                )}
+                              </div>
+                            </label>
+                          ))
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* KOLOM NAVIGASI */}
-        <div className="lg:w-72 w-full shrink-0">
-          <div className="bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200 lg:sticky lg:top-24">
-            <h2 className="font-bold text-slate-800 mb-3 md:mb-4 flex items-center gap-2 border-b pb-2 text-sm md:text-base">
-              <List size={16} className="text-emerald-600 md:w-5 md:h-5" />
-              Navigasi Soal
-            </h2>
-
-            <div className="grid grid-cols-6 md:grid-cols-5 gap-1.5 md:gap-2 mb-4 md:mb-6">
-              {questions.map((q, idx) => {
-                const isDijawab =
-                  jawaban[q.id] !== undefined &&
-                  jawaban[q.id] !== ''
-
-                return (
-                  <button
-                    key={q.id}
-                    onClick={() =>
-                      document
-                        .getElementById(`soal-${idx}`)
-                        ?.scrollIntoView({ behavior: 'smooth' })
-                    }
-                    className={`w-full aspect-square flex items-center justify-center text-xs md:text-sm font-bold rounded-lg border transition-all ${
-                      isDijawab
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                        : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-200'
-                    }`}
-                  >
-                    {idx + 1}
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="flex lg:flex-col gap-2 text-xs text-slate-500 mb-4 md:mb-6 border-t pt-3 md:pt-4">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 md:w-4 md:h-4 rounded bg-emerald-600 border border-emerald-600" />
-                <span>Sudah Dijawab</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 md:w-4 md:h-4 rounded bg-slate-50 border border-slate-300" />
-                <span>Belum Dijawab</span>
-              </div>
-            </div>
-
-            <button
-              onClick={() => handleSelesaiUjian(false)}
-              disabled={isSubmitting}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 md:py-3 text-sm md:text-base rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <CheckCircle size={16} className="md:w-5 md:h-5" />
-              {isSubmitting ? 'Menyimpan Jawaban...' : 'Selesai Ujian'}
-            </button>
+              ))
+            )}
           </div>
-        </div>
+
+          {/* SIDEBAR NAVIGASI */}
+          {isSidebarOpen ? (
+            <aside className="lg:w-72 w-full shrink-0">
+              <div className="bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200 lg:sticky lg:top-24">
+
+                <div className="flex items-center justify-between border-b pb-2 mb-3 md:mb-4">
+                  <h2 className="font-bold text-slate-800 flex items-center gap-2 text-sm md:text-base">
+                    <List size={16} className="text-emerald-600 md:w-5 md:h-5" />
+                    Navigasi Soal
+                  </h2>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsSidebarOpen(false)}
+                    className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                    title="Tutup navigasi soal"
+                    aria-label="Tutup navigasi soal"
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-6 md:grid-cols-5 gap-1.5 md:gap-2 mb-4 md:mb-6">
+                  {questions.map((q, idx) => {
+                    const isDijawab =
+                      jawaban[q.id] !== undefined &&
+                      jawaban[q.id] !== ''
+
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() =>
+                          document
+                            .getElementById(`soal-${idx}`)
+                            ?.scrollIntoView({ behavior: 'smooth' })
+                        }
+                        className={`w-full aspect-square flex items-center justify-center text-xs md:text-sm font-bold rounded-lg border transition-all ${
+                          isDijawab
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                            : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-200'
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="flex lg:flex-col gap-2 text-xs text-slate-500 mb-4 md:mb-6 border-t pt-3 md:pt-4">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 md:w-4 md:h-4 rounded bg-emerald-600 border border-emerald-600" />
+                    <span>Sudah Dijawab</span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 md:w-4 md:h-4 rounded bg-slate-50 border border-slate-300" />
+                    <span>Belum Dijawab</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => handleSelesaiUjian(false)}
+                  disabled={isSubmitting}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 md:py-3 text-sm md:text-base rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <CheckCircle size={16} className="md:w-5 md:h-5" />
+                  {isSubmitting ? 'Menyimpan Jawaban...' : 'Selesai Ujian'}
+                </button>
+              </div>
+            </aside>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(true)}
+              className="fixed right-0 top-1/2 -translate-y-1/2 z-30 bg-emerald-600 hover:bg-emerald-700 text-white p-3 rounded-l-xl shadow-lg transition-colors"
+              title="Buka navigasi soal"
+              aria-label="Buka navigasi soal"
+            >
+              <ChevronLeft size={22} />
+            </button>
+          )}
       </div>
     </div>
   )

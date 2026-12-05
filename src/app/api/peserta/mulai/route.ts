@@ -12,6 +12,7 @@ const participantSelect = {
     select: {
       questionId: true,
       jawaban: true,
+      updatedAt: true,
     },
   },
 } as const
