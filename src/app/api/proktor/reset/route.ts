@@ -45,10 +45,11 @@ export async function PUT(request: Request) {
         return { type: 'NOT_FOUND' as const }
       }
 
-      // Hanya peserta yang dihentikan yang boleh dibuka kuncinya.
-      if (participant.status !== 'DIHENTIKAN') {
+      // ✅ PERBAIKAN: Hanya tolak jika siswa sudah SELESAI.
+      // Status lain (DIHENTIKAN, SEDANG_UJIAN, dll) BOLEH direset.
+      if (participant.status === 'SELESAI') {
         return {
-          type: 'INVALID_STATUS' as const,
+          type: 'ALREADY_FINISHED' as const,
           status: participant.status,
         }
       }
@@ -58,20 +59,14 @@ export async function PUT(request: Request) {
         where: { participantId: id }
       })
 
-      // ✅ Kembalikan status peserta menjadi SEDANG_UJIAN
-      const updated = await tx.examParticipant.updateMany({
-        where: {
-          id,
-          status: 'DIHENTIKAN',
-        },
+      // ✅ Paksa kembalikan status peserta menjadi SEDANG_UJIAN
+      await tx.examParticipant.update({
+        where: { id },
         data: {
           status: 'SEDANG_UJIAN',
+          waktuSelesai: null, // Pastikan waktu selesai di-reset
         },
       })
-
-      if (updated.count !== 1) {
-        return { type: 'FAILED' as const }
-      }
 
       await tx.auditLog.create({
         data: {
@@ -91,18 +86,11 @@ export async function PUT(request: Request) {
       )
     }
 
-    if (result.type === 'INVALID_STATUS') {
+    if (result.type === 'ALREADY_FINISHED') {
       return NextResponse.json(
         {
-          error: `Peserta tidak dapat dibuka karena statusnya ${result.status}.`,
+          error: `Peserta tidak dapat dibuka karena sudah menyelesaikan ujian.`,
         },
-        { status: 409 }
-      )
-    }
-
-    if (result.type === 'FAILED') {
-      return NextResponse.json(
-        { error: 'Status peserta berubah. Silakan muat ulang monitoring.' },
         { status: 409 }
       )
     }
