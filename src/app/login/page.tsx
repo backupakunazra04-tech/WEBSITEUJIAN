@@ -30,11 +30,16 @@ export default function LoginPage() {
         return
       }
 
-      // Redirect berdasarkan role
-      if (data.role === 'ADMIN') router.push('/admin/dashboard')
-      else if (data.role === 'GURU') router.push('/guru/dashboard')
-      else if (data.role === 'PROKTOR') router.push('/proktor/dashboard')
-      else router.push('/peserta/dashboard')
+      // ✅ PERBAIKAN: Gunakan window.location.href untuk hard reload
+      // Ini memastikan cookie sesi terkirim ke server sebelum halaman baru dimuat.
+      let redirectUrl = '/peserta/dashboard' // Default untuk PESERTA
+      
+      if (data.role === 'ADMIN') redirectUrl = '/admin/dashboard'
+      else if (data.role === 'GURU') redirectUrl = '/guru/dashboard'
+      else if (data.role === 'PROKTOR') redirectUrl = '/proktor/dashboard'
+      
+      // Hard reload ke halaman tujuan
+      window.location.href = redirectUrl
       
     } catch (err) {
       setError('Gagal terhubung ke server')
