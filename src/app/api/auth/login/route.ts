@@ -1,49 +1,49 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import bcrypt from 'bcrypt'
 import { encrypt } from '@/lib/auth'
+import { cookies } from 'next/headers'
+import bcrypt from 'bcrypt'
 
 export async function POST(request: Request) {
   try {
     const body = await request.json()
     const { username, password } = body
 
-    // 1. Cari user
     const user = await prisma.user.findUnique({
       where: { username }
     })
 
     if (!user) {
-      return NextResponse.json({ error: 'Username tidak ditemukan' }, { status: 401 })
+      return NextResponse.json({ error: 'Username atau password salah' }, { status: 401 })
     }
 
-    // 2. Cek password
-    const passwordMatch = await bcrypt.compare(password, user.passwordHash)
-    if (!passwordMatch) {
-      return NextResponse.json({ error: 'Password salah' }, { status: 401 })
+    const isPasswordValid = await bcrypt.compare(password, user.passwordHash)
+    if (!isPasswordValid) {
+      return NextResponse.json({ error: 'Username atau password salah' }, { status: 401 })
     }
 
-    // 3. Buat JWT
-    const sessionData = {
-      userId: user.id,
-      role: user.role,
-      nama: user.nama,
-      gradeLevel: user.gradeLevel
-    }
-    
-    const token = await encrypt(sessionData)
+    // Buat JWT
+    const token = await encrypt({ 
+      userId: user.id, 
+      role: user.role 
+    })
 
-    // 4. Simpan di Cookie
-    const response = NextResponse.json({ success: true, role: user.role })
-    response.cookies.set('session', token, {
+    // Tetap set cookie (untuk kompatibilitas)
+    const cookieStore = await cookies()
+    cookieStore.set('session', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 60 * 60 * 24 // 1 hari
+      expires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      path: '/'
     })
 
-    return response
-
+    // ✅ KEMBALIKAN TOKEN DI RESPONSE BODY
+    return NextResponse.json({ 
+      success: true, 
+      role: user.role,
+      token: token 
+    })
   } catch (error) {
     console.error('Login error:', error)
     return NextResponse.json({ error: 'Terjadi kesalahan sistem' }, { status: 500 })

@@ -30,16 +30,16 @@ export default function LoginPage() {
         return
       }
 
-      // ✅ PERBAIKAN: Gunakan window.location.href untuk hard reload
-      // Ini memastikan cookie sesi terkirim ke server sebelum halaman baru dimuat.
-      let redirectUrl = '/peserta/dashboard' // Default untuk PESERTA
-      
-      if (data.role === 'ADMIN') redirectUrl = '/admin/dashboard'
-      else if (data.role === 'GURU') redirectUrl = '/guru/dashboard'
-      else if (data.role === 'PROKTOR') redirectUrl = '/proktor/dashboard'
-      
-      // Hard reload ke halaman tujuan
-      window.location.href = redirectUrl
+      // ✅ SIMPAN TOKEN KE LOCALSTORAGE
+      if (data.token) {
+        localStorage.setItem('auth_token', data.token)
+      }
+
+      // Redirect berdasarkan role
+      if (data.role === 'ADMIN') router.push('/admin/dashboard')
+      else if (data.role === 'GURU') router.push('/guru/dashboard')
+      else if (data.role === 'PROKTOR') router.push('/proktor/dashboard')
+      else router.push('/peserta/dashboard')
       
     } catch (err) {
       setError('Gagal terhubung ke server')
@@ -49,16 +49,12 @@ export default function LoginPage() {
   }
 
   return (
-    // Background utama: Gradasi sangat lembut dari putih ke hijau mint
     <div className="min-h-screen flex bg-gradient-to-br from-white via-emerald-50 to-emerald-100/50 selection:bg-emerald-500/30">
       
-      {/* KIRI: Area Visual/Gradient (Light Mode) */}
       <div className="hidden lg:flex w-1/2 relative overflow-hidden bg-white/40 border-r border-white/50">
-        {/* Ornamen Lingkaran Abstrak (Efek Glow Halus) */}
         <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-emerald-300/30 rounded-full blur-[120px]"></div>
         <div className="absolute bottom-[-10%] right-[-10%] w-[400px] h-[400px] bg-teal-200/40 rounded-full blur-[100px]"></div>
         
-        {/* Konten Teks di Kiri */}
         <div className="relative z-10 flex flex-col justify-center p-16 w-full h-full text-slate-800">
           <div className="w-12 h-12 bg-emerald-500 rounded-xl flex items-center justify-center font-bold text-2xl text-white mb-8 shadow-lg shadow-emerald-500/30">
             U
@@ -75,13 +71,10 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* KANAN: Form Login Glassmorphism Light */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-6 relative">
         
-        {/* Ornamen Latar Belakang Kanan */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-200/20 rounded-full blur-[100px] pointer-events-none"></div>
 
-        {/* Kotak Kaca (Glassmorphism Light) */}
         <div className="relative z-10 w-full max-w-md p-8 sm:p-10 rounded-3xl bg-white/60 backdrop-blur-2xl border border-white shadow-[0_8px_32px_0_rgba(0,0,0,0.05)]">
           
           <div className="mb-8 text-center">
@@ -96,7 +89,6 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleLogin} className="space-y-5">
-            {/* Input Username */}
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                 <User size={18} className="text-emerald-600/70" />
@@ -111,7 +103,6 @@ export default function LoginPage() {
               />
             </div>
 
-            {/* Input Password */}
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                 <Lock size={18} className="text-emerald-600/70" />
