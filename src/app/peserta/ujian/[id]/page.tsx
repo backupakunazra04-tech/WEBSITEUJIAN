@@ -627,7 +627,7 @@ function UjianContent() {
   ])
 
   // =========================================
-  // POIN 1: POLLING STATUS & ANTI-CURANG
+  // POIN 1 & 4: POLLING STATUS, ANTI-CURANG & SPLIT SCREEN
   // =========================================
 
   useEffect(() => {
@@ -640,7 +640,7 @@ function UjianContent() {
       return
     }
 
-    // ✅ Polling cek status ke server setiap 10 detik
+    // 1. Polling cek status ke server setiap 10 detik
     const cekStatus = setInterval(async () => {
       try {
         const res = await fetch(`/api/peserta/status?participantId=${participantId}`, {
@@ -657,38 +657,31 @@ function UjianContent() {
       }
     }, 10000)
 
+    // 2. Deteksi Pindah Tab (Visibility Change)
     const handleVisibilityChange = () => {
       if (document.hidden) {
         if (visibilityWasHiddenRef.current) return
-
         visibilityWasHiddenRef.current = true
         setIsTabHidden(true)
 
         fetch('/api/peserta/pelanggaran', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             participantId,
             scheduleId,
             tipe: 'PINDAH_TAB',
             level: 'PERINGATAN',
           }),
-        }).catch((error) => {
-          console.error('Gagal mencatat peringatan:', error)
-        })
+        }).catch((error) => console.error('Gagal mencatat peringatan:', error))
       } else {
         if (!visibilityWasHiddenRef.current) return
-
         visibilityWasHiddenRef.current = false
         setIsTabHidden(false)
 
         fetch('/api/peserta/pelanggaran', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             participantId,
             scheduleId,
@@ -698,44 +691,58 @@ function UjianContent() {
         })
           .then(async (res) => {
             const data = await res.json()
-
-            if (!res.ok) {
-              throw new Error(data.error || 'Gagal mencatat pelanggaran')
-            }
-
+            if (!res.ok) throw new Error(data.error || 'Gagal mencatat pelanggaran')
             if (data.status === 'DIHENTIKAN') {
               setIsDikunci(true)
-              setPesanDikunci(
-                data.message ||
-                'UJIAN ANDA DIHENTIKAN: Kamu terdeteksi melakukan kecurangan berkali-kali.'
-              )
+              setPesanDikunci(data.message || 'UJIAN ANDA DIHENTIKAN: Kamu terdeteksi melakukan kecurangan berkali-kali.')
             }
           })
-          .catch((error) => {
-            console.error('Gagal mencatat pelanggaran:', error)
-          })
+          .catch((error) => console.error('Gagal mencatat pelanggaran:', error))
       }
     }
 
-    document.addEventListener(
-      'visibilitychange',
-      handleVisibilityChange
-    )
+    // 3. ✅ POIN 4: Deteksi Split Screen / Layar Berubah (Blur & Resize)
+    const handleBlur = () => {
+      // Hanya catat sebagai peringatan untuk menghindari false positive
+      // saat siswa tidak sengaja klik di luar area browser
+      fetch('/api/peserta/pelanggaran', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          participantId,
+          scheduleId,
+          tipe: 'SPLIT_SCREEN', // Tipe ini harus ada di enum database
+          level: 'PERINGATAN',
+        }),
+      }).catch((error) => console.error('Gagal mencatat blur:', error))
+    }
+
+    const handleResize = () => {
+      // Jika ukuran layar berubah drastis (misal dari fullscreen ke split screen)
+      // Catat sebagai pelanggaran
+      fetch('/api/peserta/pelanggaran', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          participantId,
+          scheduleId,
+          tipe: 'SPLIT_SCREEN',
+          level: 'PELANGGARAN',
+        }),
+      }).catch((error) => console.error('Gagal mencatat resize:', error))
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('blur', handleBlur)
+    window.addEventListener('resize', handleResize)
 
     return () => {
       clearInterval(cekStatus)
-      document.removeEventListener(
-        'visibilitychange',
-        handleVisibilityChange
-      )
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('blur', handleBlur)
+      window.removeEventListener('resize', handleResize)
     }
-  }, [
-    isUjianDimulai,
-    isSelesai,
-    isDikunci,
-    participantId,
-    scheduleId,
-  ])
+  }, [isUjianDimulai, isSelesai, isDikunci, participantId, scheduleId])
 
   // =========================================
   // BLOKIR COPY-PASTE

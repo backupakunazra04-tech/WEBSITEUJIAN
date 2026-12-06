@@ -1,4 +1,3 @@
-
 import { PrismaClient } from '../generated/prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 
@@ -8,9 +7,12 @@ if (!connectionString) {
   throw new Error('DATABASE_URL belum diatur di environment')
 }
 
+// ✅ POIN 9: Optimasi untuk Neon di Vercel
+// Kita set max ke 1 atau 2. Vercel akan membuat banyak function,
+// jadi biarkan Neon Pooler yang mengantre koneksinya.
 const adapter = new PrismaPg({
   connectionString,
-  max: 10,
+  max: 2, // <-- Diubah dari 10 ke 2
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 30000,
 })

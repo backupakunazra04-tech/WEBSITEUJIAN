@@ -50,10 +50,9 @@ enum ViolationType {
   PINDAH_TAB
   KEMBALI_KE_TAB
   COPY_PASTE
-  SPLIT_SCREEN // <-- Tambahkan baris ini
+  SPLIT_SCREEN 
 }
 
-// Pastikan blok ini ada di bawahnya
 enum ViolationLevel {
   PERINGATAN
   PELANGGARAN
