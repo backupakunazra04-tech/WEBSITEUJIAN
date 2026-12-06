@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 
 // ============================================================
-// AUTOSAVE JAWABAN PESERTA
+// AUTOSAVE MASSAL JAWABAN PESERTA (BATCH)
 // ============================================================
 
 export async function POST(request: Request) {
@@ -22,14 +22,14 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json()
-    const { participantId, questionId, jawaban } = body
+    const { participantId, answers } = body
 
     if (
       typeof participantId !== 'string' ||
       !participantId.trim() ||
-      typeof questionId !== 'string' ||
-      !questionId.trim() ||
-      typeof jawaban !== 'string'
+      !answers ||
+      typeof answers !== 'object' ||
+      Array.isArray(answers)
     ) {
       return NextResponse.json(
         { error: 'Data jawaban tidak valid.' },
@@ -39,8 +39,7 @@ export async function POST(request: Request) {
 
     const result = await prisma.$transaction(
       async (tx) => {
-        // Kunci baris peserta agar autosave dan penyelesaian
-        // ujian tidak berjalan bersamaan untuk peserta yang sama.
+        // Kunci baris peserta
         const locked = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT "id"
           FROM "ExamParticipant"
@@ -57,14 +56,14 @@ export async function POST(request: Request) {
           }
         }
 
-        // Periksa status setelah baris berhasil dikunci.
+        // Periksa status dan deadline
         const participant = await tx.examParticipant.findUnique({
           where: { id: participantId },
           select: {
             id: true,
             scheduleId: true,
             status: true,
-            deadline: true, // ✅ Ambil deadline (Poin 2)
+            deadline: true,
           },
         })
 
@@ -76,7 +75,6 @@ export async function POST(request: Request) {
           }
         }
 
-        // ✅ POIN 2: Validasi Deadline di Server
         if (participant.deadline && new Date() > participant.deadline) {
           return {
             success: false as const,
@@ -85,40 +83,52 @@ export async function POST(request: Request) {
           }
         }
 
-        // Pastikan soal benar-benar berasal dari jadwal peserta.
-        const question = await tx.question.findFirst({
+        // Ambil daftar ID soal untuk validasi massal
+        const questionIds = Object.keys(answers).filter(
+          (qId) => typeof answers[qId] === 'string'
+        )
+
+        if (questionIds.length === 0) {
+          return { success: true as const } // Tidak ada yang perlu disimpan
+        }
+
+        // Validasi apakah semua soal memang milik jadwal ini
+        const validQuestions = await tx.question.findMany({
           where: {
-            id: questionId,
+            id: { in: questionIds },
             scheduleId: participant.scheduleId,
           },
           select: { id: true },
         })
 
-        if (!question) {
-          return {
-            success: false as const,
-            error: 'Soal tidak ditemukan dalam jadwal ujian ini.',
-            status: 404,
-          }
-        }
+        const validQuestionIds = new Set(
+          validQuestions.map((q) => q.id)
+        )
 
-        // Simpan atau perbarui jawaban.
-        await tx.answer.upsert({
-          where: {
-            participantId_questionId: {
-              participantId,
-              questionId,
-            },
-          },
-          update: {
-            jawaban,
-          },
-          create: {
-            participantId,
-            questionId,
-            jawaban,
-          },
-        })
+        // Siapkan data untuk upsert massal
+        const upsertPromises = questionIds
+          .filter((qId) => validQuestionIds.has(qId))
+          .map((questionId) => {
+            const jawaban = answers[questionId]
+
+            return tx.answer.upsert({
+              where: {
+                participantId_questionId: {
+                  participantId,
+                  questionId,
+                },
+              },
+              update: { jawaban },
+              create: {
+                participantId,
+                questionId,
+                jawaban,
+              },
+            })
+          })
+
+        // Jalankan semua upsert secara paralel di dalam transaksi
+        await Promise.all(upsertPromises)
 
         return { success: true as const }
       },
@@ -144,7 +154,7 @@ export async function POST(request: Request) {
       }
     )
   } catch (error) {
-    console.error('Autosave jawaban error:', error)
+    console.error('Autosave massal error:', error)
 
     return NextResponse.json(
       {
@@ -156,7 +166,7 @@ export async function POST(request: Request) {
 }
 
 // ============================================================
-// SELESAI UJIAN DAN PENILAIAN OTOMATIS
+// SELESAI UJIAN DAN PENILAIAN OTOMATIS (TIDAK BERUBAH)
 // ============================================================
 
 export async function PUT(request: Request) {
@@ -189,8 +199,6 @@ export async function PUT(request: Request) {
 
     const result = await prisma.$transaction(
       async (tx) => {
-        // Kunci baris peserta.
-        // Jika autosave sedang berlangsung, proses ini menunggu.
         const locked = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT "id"
           FROM "ExamParticipant"
@@ -216,7 +224,6 @@ export async function PUT(request: Request) {
           return { type: 'NOT_FOUND' as const }
         }
 
-        // Jangan menghitung ulang jika sudah selesai.
         if (participant.status === 'SELESAI') {
           return {
             type: 'ALREADY_DONE' as const,
@@ -228,8 +235,6 @@ export async function PUT(request: Request) {
           return { type: 'NOT_ACTIVE' as const }
         }
 
-        // Ambil jawaban dan hanya kolom soal/opsi
-        // yang diperlukan untuk penilaian.
         const answers = await tx.answer.findMany({
           where: {
             participantId: participant.id,
@@ -263,7 +268,6 @@ export async function PUT(request: Request) {
           let isCorrect = false
           const question = answer.question
 
-          // PILIHAN GANDA
           if (question.tipe === 'PG') {
             const correctOption = question.options.find(
               (option) => option.isCorrect
@@ -278,7 +282,6 @@ export async function PUT(request: Request) {
             }
           }
 
-          // PILIHAN GANDA KOMPLEKS
           else if (question.tipe === 'PG_MULTI') {
             const correctOptions = question.options
               .filter((option) => option.isCorrect)
@@ -302,7 +305,6 @@ export async function PUT(request: Request) {
             }
           }
 
-          // BENAR / SALAH
           else if (question.tipe === 'BENAR_SALAH') {
             const studentAnswers = new Map<string, boolean>()
 
@@ -341,10 +343,7 @@ export async function PUT(request: Request) {
             }
           }
 
-          // ESSAY
           else if (question.tipe === 'ESSAY') {
-            // Essay menunggu penilaian guru.
-            // Nilai yang sudah diberikan guru tetap dihitung.
             totalSkor += answer.nilaiEssay ?? 0
             essayIds.push(answer.id)
             continue
@@ -357,7 +356,6 @@ export async function PUT(request: Request) {
           }
         }
 
-        // Simpan hasil PG dan benar/salah secara berkelompok.
         if (correctIds.length > 0) {
           await tx.answer.updateMany({
             where: {
@@ -382,7 +380,6 @@ export async function PUT(request: Request) {
           })
         }
 
-        // Essay belum dinilai benar atau salah.
         if (essayIds.length > 0) {
           await tx.answer.updateMany({
             where: {
@@ -395,7 +392,6 @@ export async function PUT(request: Request) {
           })
         }
 
-        // Tandai selesai setelah seluruh penilaian berhasil.
         const updated = await tx.examParticipant.updateMany({
           where: {
             id: participant.id,

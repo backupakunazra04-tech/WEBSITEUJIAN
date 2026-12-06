@@ -1,4 +1,3 @@
-
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
@@ -45,11 +44,12 @@ export async function POST(request: Request) {
       participantId,
       scheduleId,
       tipe,
+      detail, // ✅ Tangkap detail dari frontend
     } = body as {
       participantId?: unknown
       scheduleId?: unknown
       tipe?: unknown
-      level?: unknown
+      detail?: unknown
     }
 
     if (
@@ -70,10 +70,9 @@ export async function POST(request: Request) {
 
     const normalizedParticipantId = participantId.trim()
     const normalizedScheduleId = scheduleId.trim()
+    const detailText = typeof detail === 'string' ? detail.trim() : null
 
-    // Server menentukan level. Nilai level dari browser diabaikan.
-    // Kembali ke tab hanya dicatat sebagai peringatan,
-    // bukan pelanggaran kedua untuk kejadian yang sama.
+    // Server menentukan level
     const level: ViolationLevel =
       tipe === ViolationType.KEMBALI_KE_TAB
         ? ViolationLevel.PERINGATAN
@@ -81,8 +80,7 @@ export async function POST(request: Request) {
 
     const result = await prisma.$transaction(
       async (tx) => {
-        // Kunci baris peserta agar pencatatan dan
-        // penghitungan pelanggaran berjalan berurutan.
+        // Kunci baris peserta
         const lockedParticipant = await tx.$queryRaw<
           { id: string }[]
         >`
@@ -108,6 +106,7 @@ export async function POST(request: Request) {
             scheduleId: normalizedScheduleId,
             tipe: tipe as ViolationType,
             level,
+            detail: detailText, // ✅ Simpan detail di sini
           },
         })
 
@@ -144,8 +143,6 @@ export async function POST(request: Request) {
             },
             data: {
               status: 'DIHENTIKAN',
-              // Jangan mengisi waktuSelesai.
-              // Peserta belum benar-benar menyelesaikan ujian.
             },
           })
 
@@ -153,8 +150,7 @@ export async function POST(request: Request) {
             type: 'STOPPED' as const,
             status: 'DIHENTIKAN',
             totalPelanggaran,
-            message:
-              `Ujian dihentikan otomatis karena mencapai ${batasPelanggaran} pelanggaran.`,
+            message: `Ujian dihentikan otomatis karena mencapai ${batasPelanggaran} pelanggaran. Pelanggaran terakhir: ${detailText || tipe}`,
           }
         }
 

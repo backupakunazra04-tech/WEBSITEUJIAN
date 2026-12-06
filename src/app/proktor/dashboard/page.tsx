@@ -1,4 +1,3 @@
-
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
@@ -36,6 +35,7 @@ type Participant = {
     }
   } | null
   totalPelanggaran: number
+  lastViolationDetail?: string | null // ✅ Tambahan untuk alasan
 }
 
 export default function ProktorDashboard() {
@@ -49,7 +49,6 @@ export default function ProktorDashboard() {
   const isFetchingRef = useRef(false)
   const isMountedRef = useRef(false)
 
-  // Bunyi peringatan ketika ada pelanggaran baru.
   const playAlertSound = useCallback(() => {
     try {
       const AudioContextClass =
@@ -89,7 +88,6 @@ export default function ProktorDashboard() {
     }
   }, [])
 
-  // Ambil jadwal ujian.
   const fetchSchedules = useCallback(async () => {
     try {
       const res = await fetch('/api/proktor/schedules', {
@@ -108,7 +106,6 @@ export default function ProktorDashboard() {
     }
   }, [])
 
-  // Ambil monitoring peserta.
   const fetchParticipants = useCallback(async (manual = false) => {
     if (isFetchingRef.current) return
     if (document.hidden && !manual) return
@@ -138,20 +135,17 @@ export default function ProktorDashboard() {
 
       const newParticipants: Participant[] = data.participants
 
-      // Deteksi pelanggaran baru per peserta.
       const currentViolations = new Map<string, number>()
       let hasNewViolation = false
 
       for (const participant of newParticipants) {
         const count = participant.totalPelanggaran || 0
-
         currentViolations.set(participant.id, count)
 
         const previousCount = prevViolationsRef.current.get(
           participant.id
         )
 
-        // Data pertama hanya menjadi acuan, tidak langsung membunyikan alarm.
         if (
           previousCount !== undefined &&
           count > previousCount
@@ -179,7 +173,6 @@ export default function ProktorDashboard() {
     }
   }, [playAlertSound])
 
-  // Jalankan polling otomatis.
   useEffect(() => {
     isMountedRef.current = true
 
@@ -202,7 +195,6 @@ export default function ProktorDashboard() {
       }
     }, 10000)
 
-    // Ketika tab aktif kembali, langsung perbarui data.
     const handleVisibilityChange = () => {
       if (!document.hidden) {
         fetchParticipants()
@@ -226,7 +218,6 @@ export default function ProktorDashboard() {
     }
   }, [fetchSchedules, fetchParticipants])
 
-  // Rilis token atau hentikan ujian.
   const handleRilisToken = async (
     scheduleId: string,
     action: string
@@ -263,7 +254,6 @@ export default function ProktorDashboard() {
     }
   }
 
-  // Buka kunci peserta.
   const handleBukaKunci = async (
     participantId: string,
     nama: string
@@ -540,10 +530,17 @@ export default function ProktorDashboard() {
                                   Selesai
                                 </span>
                               ) : p.status === 'DIHENTIKAN' ? (
-                                <span className="inline-flex items-center gap-1.5 bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm">
-                                  <ShieldAlert size={14} />
-                                  Dihentikan
-                                </span>
+                                <div className="flex flex-col items-center gap-1">
+                                  <span className="inline-flex items-center gap-1.5 bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm">
+                                    <ShieldAlert size={14} />
+                                    Dihentikan
+                                  </span>
+                                  {p.lastViolationDetail && (
+                                    <span className="text-[10px] text-red-600 max-w-[150px] text-center">
+                                      Alasan: {p.lastViolationDetail}
+                                    </span>
+                                  )}
+                                </div>
                               ) : totalPelanggaran >= 2 ? (
                                 <span className="inline-flex items-center gap-1.5 bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-red-300 animate-pulse">
                                   <ShieldAlert size={14} />
