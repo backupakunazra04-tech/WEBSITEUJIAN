@@ -1,7 +1,16 @@
 import { SignJWT, jwtVerify } from 'jose'
 import { cookies } from 'next/headers'
 
-const secretKey = process.env.JWT_SECRET || 'rahasia-ujian-default'
+// 1. Ambil secret dari environment variable
+const secretKey = process.env.JWT_SECRET
+
+// 2. VALIDASI KETAT: Jika JWT_SECRET tidak ada, lempar error saat aplikasi start
+if (!secretKey) {
+  throw new Error(
+    'FATAL ERROR: JWT_SECRET belum diatur di Environment Variables. Aplikasi tidak bisa dijalankan demi keamanan.'
+  )
+}
+
 const key = new TextEncoder().encode(secretKey)
 
 export async function encrypt(payload: any) {

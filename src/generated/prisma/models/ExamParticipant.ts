@@ -41,6 +41,7 @@ export type ExamParticipantMinAggregateOutputType = {
   status: $Enums.ParticipantStatus | null
   waktuMulai: Date | null
   waktuSelesai: Date | null
+  deadline: Date | null
   skor: number | null
   seedAcak: string | null
   createdAt: Date | null
@@ -54,6 +55,7 @@ export type ExamParticipantMaxAggregateOutputType = {
   status: $Enums.ParticipantStatus | null
   waktuMulai: Date | null
   waktuSelesai: Date | null
+  deadline: Date | null
   skor: number | null
   seedAcak: string | null
   createdAt: Date | null
@@ -67,6 +69,7 @@ export type ExamParticipantCountAggregateOutputType = {
   status: number
   waktuMulai: number
   waktuSelesai: number
+  deadline: number
   skor: number
   seedAcak: number
   createdAt: number
@@ -90,6 +93,7 @@ export type ExamParticipantMinAggregateInputType = {
   status?: true
   waktuMulai?: true
   waktuSelesai?: true
+  deadline?: true
   skor?: true
   seedAcak?: true
   createdAt?: true
@@ -103,6 +107,7 @@ export type ExamParticipantMaxAggregateInputType = {
   status?: true
   waktuMulai?: true
   waktuSelesai?: true
+  deadline?: true
   skor?: true
   seedAcak?: true
   createdAt?: true
@@ -116,6 +121,7 @@ export type ExamParticipantCountAggregateInputType = {
   status?: true
   waktuMulai?: true
   waktuSelesai?: true
+  deadline?: true
   skor?: true
   seedAcak?: true
   createdAt?: true
@@ -216,6 +222,7 @@ export type ExamParticipantGroupByOutputType = {
   status: $Enums.ParticipantStatus
   waktuMulai: Date | null
   waktuSelesai: Date | null
+  deadline: Date | null
   skor: number | null
   seedAcak: string
   createdAt: Date
@@ -252,6 +259,7 @@ export type ExamParticipantWhereInput = {
   status?: Prisma.EnumParticipantStatusFilter<"ExamParticipant"> | $Enums.ParticipantStatus
   waktuMulai?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
   waktuSelesai?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
+  deadline?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
   skor?: Prisma.FloatNullableFilter<"ExamParticipant"> | number | null
   seedAcak?: Prisma.StringFilter<"ExamParticipant"> | string
   createdAt?: Prisma.DateTimeFilter<"ExamParticipant"> | Date | string
@@ -269,6 +277,7 @@ export type ExamParticipantOrderByWithRelationInput = {
   status?: Prisma.SortOrder
   waktuMulai?: Prisma.SortOrderInput | Prisma.SortOrder
   waktuSelesai?: Prisma.SortOrderInput | Prisma.SortOrder
+  deadline?: Prisma.SortOrderInput | Prisma.SortOrder
   skor?: Prisma.SortOrderInput | Prisma.SortOrder
   seedAcak?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -290,6 +299,7 @@ export type ExamParticipantWhereUniqueInput = Prisma.AtLeast<{
   status?: Prisma.EnumParticipantStatusFilter<"ExamParticipant"> | $Enums.ParticipantStatus
   waktuMulai?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
   waktuSelesai?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
+  deadline?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
   skor?: Prisma.FloatNullableFilter<"ExamParticipant"> | number | null
   seedAcak?: Prisma.StringFilter<"ExamParticipant"> | string
   createdAt?: Prisma.DateTimeFilter<"ExamParticipant"> | Date | string
@@ -307,6 +317,7 @@ export type ExamParticipantOrderByWithAggregationInput = {
   status?: Prisma.SortOrder
   waktuMulai?: Prisma.SortOrderInput | Prisma.SortOrder
   waktuSelesai?: Prisma.SortOrderInput | Prisma.SortOrder
+  deadline?: Prisma.SortOrderInput | Prisma.SortOrder
   skor?: Prisma.SortOrderInput | Prisma.SortOrder
   seedAcak?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -328,6 +339,7 @@ export type ExamParticipantScalarWhereWithAggregatesInput = {
   status?: Prisma.EnumParticipantStatusWithAggregatesFilter<"ExamParticipant"> | $Enums.ParticipantStatus
   waktuMulai?: Prisma.DateTimeNullableWithAggregatesFilter<"ExamParticipant"> | Date | string | null
   waktuSelesai?: Prisma.DateTimeNullableWithAggregatesFilter<"ExamParticipant"> | Date | string | null
+  deadline?: Prisma.DateTimeNullableWithAggregatesFilter<"ExamParticipant"> | Date | string | null
   skor?: Prisma.FloatNullableWithAggregatesFilter<"ExamParticipant"> | number | null
   seedAcak?: Prisma.StringWithAggregatesFilter<"ExamParticipant"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ExamParticipant"> | Date | string
@@ -339,6 +351,7 @@ export type ExamParticipantCreateInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -356,6 +369,7 @@ export type ExamParticipantUncheckedCreateInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -369,6 +383,7 @@ export type ExamParticipantUpdateInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -386,6 +401,7 @@ export type ExamParticipantUncheckedUpdateInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -401,6 +417,7 @@ export type ExamParticipantCreateManyInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -412,6 +429,7 @@ export type ExamParticipantUpdateManyMutationInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -425,6 +443,7 @@ export type ExamParticipantUncheckedUpdateManyInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -453,6 +472,7 @@ export type ExamParticipantCountOrderByAggregateInput = {
   status?: Prisma.SortOrder
   waktuMulai?: Prisma.SortOrder
   waktuSelesai?: Prisma.SortOrder
+  deadline?: Prisma.SortOrder
   skor?: Prisma.SortOrder
   seedAcak?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -470,6 +490,7 @@ export type ExamParticipantMaxOrderByAggregateInput = {
   status?: Prisma.SortOrder
   waktuMulai?: Prisma.SortOrder
   waktuSelesai?: Prisma.SortOrder
+  deadline?: Prisma.SortOrder
   skor?: Prisma.SortOrder
   seedAcak?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -483,6 +504,7 @@ export type ExamParticipantMinOrderByAggregateInput = {
   status?: Prisma.SortOrder
   waktuMulai?: Prisma.SortOrder
   waktuSelesai?: Prisma.SortOrder
+  deadline?: Prisma.SortOrder
   skor?: Prisma.SortOrder
   seedAcak?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -627,6 +649,7 @@ export type ExamParticipantCreateWithoutUserInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -642,6 +665,7 @@ export type ExamParticipantUncheckedCreateWithoutUserInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -686,6 +710,7 @@ export type ExamParticipantScalarWhereInput = {
   status?: Prisma.EnumParticipantStatusFilter<"ExamParticipant"> | $Enums.ParticipantStatus
   waktuMulai?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
   waktuSelesai?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
+  deadline?: Prisma.DateTimeNullableFilter<"ExamParticipant"> | Date | string | null
   skor?: Prisma.FloatNullableFilter<"ExamParticipant"> | number | null
   seedAcak?: Prisma.StringFilter<"ExamParticipant"> | string
   createdAt?: Prisma.DateTimeFilter<"ExamParticipant"> | Date | string
@@ -697,6 +722,7 @@ export type ExamParticipantCreateWithoutScheduleInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -712,6 +738,7 @@ export type ExamParticipantUncheckedCreateWithoutScheduleInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -751,6 +778,7 @@ export type ExamParticipantCreateWithoutAnswersInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -767,6 +795,7 @@ export type ExamParticipantUncheckedCreateWithoutAnswersInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -795,6 +824,7 @@ export type ExamParticipantUpdateWithoutAnswersInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -811,6 +841,7 @@ export type ExamParticipantUncheckedUpdateWithoutAnswersInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -823,6 +854,7 @@ export type ExamParticipantCreateWithoutViolationsInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -839,6 +871,7 @@ export type ExamParticipantUncheckedCreateWithoutViolationsInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -867,6 +900,7 @@ export type ExamParticipantUpdateWithoutViolationsInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -883,6 +917,7 @@ export type ExamParticipantUncheckedUpdateWithoutViolationsInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -896,6 +931,7 @@ export type ExamParticipantCreateManyUserInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -907,6 +943,7 @@ export type ExamParticipantUpdateWithoutUserInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -922,6 +959,7 @@ export type ExamParticipantUncheckedUpdateWithoutUserInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -936,6 +974,7 @@ export type ExamParticipantUncheckedUpdateManyWithoutUserInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -948,6 +987,7 @@ export type ExamParticipantCreateManyScheduleInput = {
   status?: $Enums.ParticipantStatus
   waktuMulai?: Date | string | null
   waktuSelesai?: Date | string | null
+  deadline?: Date | string | null
   skor?: number | null
   seedAcak: string
   createdAt?: Date | string
@@ -959,6 +999,7 @@ export type ExamParticipantUpdateWithoutScheduleInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -974,6 +1015,7 @@ export type ExamParticipantUncheckedUpdateWithoutScheduleInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -988,6 +1030,7 @@ export type ExamParticipantUncheckedUpdateManyWithoutScheduleInput = {
   status?: Prisma.EnumParticipantStatusFieldUpdateOperationsInput | $Enums.ParticipantStatus
   waktuMulai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   waktuSelesai?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  deadline?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skor?: Prisma.NullableFloatFieldUpdateOperationsInput | number | null
   seedAcak?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1041,6 +1084,7 @@ export type ExamParticipantSelect<ExtArgs extends runtime.Types.Extensions.Inter
   status?: boolean
   waktuMulai?: boolean
   waktuSelesai?: boolean
+  deadline?: boolean
   skor?: boolean
   seedAcak?: boolean
   createdAt?: boolean
@@ -1059,6 +1103,7 @@ export type ExamParticipantSelectCreateManyAndReturn<ExtArgs extends runtime.Typ
   status?: boolean
   waktuMulai?: boolean
   waktuSelesai?: boolean
+  deadline?: boolean
   skor?: boolean
   seedAcak?: boolean
   createdAt?: boolean
@@ -1074,6 +1119,7 @@ export type ExamParticipantSelectUpdateManyAndReturn<ExtArgs extends runtime.Typ
   status?: boolean
   waktuMulai?: boolean
   waktuSelesai?: boolean
+  deadline?: boolean
   skor?: boolean
   seedAcak?: boolean
   createdAt?: boolean
@@ -1089,13 +1135,14 @@ export type ExamParticipantSelectScalar = {
   status?: boolean
   waktuMulai?: boolean
   waktuSelesai?: boolean
+  deadline?: boolean
   skor?: boolean
   seedAcak?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ExamParticipantOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "scheduleId" | "status" | "waktuMulai" | "waktuSelesai" | "skor" | "seedAcak" | "createdAt" | "updatedAt", ExtArgs["result"]["examParticipant"]>
+export type ExamParticipantOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "scheduleId" | "status" | "waktuMulai" | "waktuSelesai" | "deadline" | "skor" | "seedAcak" | "createdAt" | "updatedAt", ExtArgs["result"]["examParticipant"]>
 export type ExamParticipantInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   schedule?: boolean | Prisma.ExamScheduleDefaultArgs<ExtArgs>
@@ -1127,6 +1174,7 @@ export type $ExamParticipantPayload<ExtArgs extends runtime.Types.Extensions.Int
     status: $Enums.ParticipantStatus
     waktuMulai: Date | null
     waktuSelesai: Date | null
+    deadline: Date | null
     skor: number | null
     seedAcak: string
     createdAt: Date
@@ -1564,6 +1612,7 @@ export interface ExamParticipantFieldRefs {
   readonly status: Prisma.FieldRef<"ExamParticipant", 'ParticipantStatus'>
   readonly waktuMulai: Prisma.FieldRef<"ExamParticipant", 'DateTime'>
   readonly waktuSelesai: Prisma.FieldRef<"ExamParticipant", 'DateTime'>
+  readonly deadline: Prisma.FieldRef<"ExamParticipant", 'DateTime'>
   readonly skor: Prisma.FieldRef<"ExamParticipant", 'Float'>
   readonly seedAcak: Prisma.FieldRef<"ExamParticipant", 'String'>
   readonly createdAt: Prisma.FieldRef<"ExamParticipant", 'DateTime'>

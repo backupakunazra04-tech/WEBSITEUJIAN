@@ -1,4 +1,3 @@
-
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
@@ -54,6 +53,12 @@ export async function PUT(request: Request) {
         }
       }
 
+      // ✅ POIN 6: Hapus semua pelanggaran peserta ini
+      await tx.violation.deleteMany({
+        where: { participantId: id }
+      })
+
+      // ✅ Kembalikan status peserta menjadi SEDANG_UJIAN
       const updated = await tx.examParticipant.updateMany({
         where: {
           id,
@@ -72,7 +77,7 @@ export async function PUT(request: Request) {
         data: {
           userId: session.userId,
           aksi: 'RESET_PESERTA',
-          detail: `Proktor membuka kunci ujian untuk peserta ${participant.user.nama} (ID: ${id})`,
+          detail: `Proktor membuka kunci dan menghapus pelanggaran untuk peserta ${participant.user.nama} (ID: ${id})`,
         },
       })
 

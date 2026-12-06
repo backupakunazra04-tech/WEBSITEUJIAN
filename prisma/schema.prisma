@@ -50,8 +50,10 @@ enum ViolationType {
   PINDAH_TAB
   KEMBALI_KE_TAB
   COPY_PASTE
+  SPLIT_SCREEN // <-- Tambahkan baris ini
 }
 
+// Pastikan blok ini ada di bawahnya
 enum ViolationLevel {
   PERINGATAN
   PELANGGARAN
@@ -164,7 +166,7 @@ model QuestionOption {
   id         String  @id @default(cuid())
   questionId String
   teks       String  @db.Text
-  gambarUrl  String? // <-- TAMBAHAN BARU UNTUK GAMBAR PILIHAN
+  gambarUrl  String?
   isCorrect  Boolean @default(false)
   urutan     Int     @default(0)
 
@@ -184,6 +186,7 @@ model ExamParticipant {
   status      ParticipantStatus @default(BELUM_MULAI)
   waktuMulai  DateTime?
   waktuSelesai DateTime?
+  deadline    DateTime?
   skor        Float?
   seedAcak    String
   createdAt   DateTime          @default(now())

@@ -1442,6 +1442,7 @@ export const ExamParticipantScalarFieldEnum = {
   status: 'status',
   waktuMulai: 'waktuMulai',
   waktuSelesai: 'waktuSelesai',
+  deadline: 'deadline',
   skor: 'skor',
   seedAcak: 'seedAcak',
   createdAt: 'createdAt',

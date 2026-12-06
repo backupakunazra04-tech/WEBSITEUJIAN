@@ -1,4 +1,3 @@
-
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
@@ -65,6 +64,7 @@ export async function POST(request: Request) {
             id: true,
             scheduleId: true,
             status: true,
+            deadline: true, // ✅ Ambil deadline (Poin 2)
           },
         })
 
@@ -72,6 +72,15 @@ export async function POST(request: Request) {
           return {
             success: false as const,
             error: 'Ujian sudah selesai atau tidak sedang berlangsung.',
+            status: 403,
+          }
+        }
+
+        // ✅ POIN 2: Validasi Deadline di Server
+        if (participant.deadline && new Date() > participant.deadline) {
+          return {
+            success: false as const,
+            error: 'Waktu ujian telah habis. Jawaban tidak bisa disimpan.',
             status: 403,
           }
         }

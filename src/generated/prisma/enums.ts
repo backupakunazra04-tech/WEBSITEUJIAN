@@ -60,7 +60,8 @@ export type ParticipantStatus = (typeof ParticipantStatus)[keyof typeof Particip
 export const ViolationType = {
   PINDAH_TAB: 'PINDAH_TAB',
   KEMBALI_KE_TAB: 'KEMBALI_KE_TAB',
-  COPY_PASTE: 'COPY_PASTE'
+  COPY_PASTE: 'COPY_PASTE',
+  SPLIT_SCREEN: 'SPLIT_SCREEN'
 } as const
 
 export type ViolationType = (typeof ViolationType)[keyof typeof ViolationType]

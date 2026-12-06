@@ -1,13 +1,14 @@
-
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { seededShuffle } from '@/lib/shuffle'
+import crypto from 'crypto'
 
 const participantSelect = {
   id: true,
   status: true,
   seedAcak: true,
+  deadline: true, // <-- Tambahan untuk Poin 2
   answers: {
     select: {
       questionId: true,
@@ -19,7 +20,6 @@ const participantSelect = {
 
 export async function POST(request: Request) {
   try {
-    // 1. Validasi sesi peserta
     const session = await getSession()
 
     if (
@@ -34,7 +34,6 @@ export async function POST(request: Request) {
       )
     }
 
-    // 2. Validasi input
     let body: unknown
 
     try {
@@ -73,9 +72,6 @@ export async function POST(request: Request) {
     const normalizedScheduleId = scheduleId.trim()
     const normalizedToken = token.trim().toUpperCase()
 
-    // 3. Validasi jadwal dan kepesertaan dalam satu transaksi.
-    // FOR SHARE memungkinkan beberapa peserta memulai bersamaan,
-    // tetapi menahan perubahan status jadwal sampai transaksi selesai.
     const result = await prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`
@@ -101,7 +97,6 @@ export async function POST(request: Request) {
           return { type: 'NOT_FOUND' as const }
         }
 
-        // 4. Jadwal wajib aktif dan token wajib dirilis
         if (
           schedule.status !== 'AKTIF' ||
           !schedule.tokenDirilis
@@ -109,14 +104,12 @@ export async function POST(request: Request) {
           return { type: 'NOT_ACTIVE' as const }
         }
 
-        // 5. Validasi token
         if (
           schedule.token.toUpperCase() !== normalizedToken
         ) {
           return { type: 'INVALID_TOKEN' as const }
         }
 
-        // 6. Validasi waktu ujian
         const now = new Date()
 
         if (
@@ -126,9 +119,13 @@ export async function POST(request: Request) {
           return { type: 'INVALID_TIME' as const }
         }
 
-        // 7. Buat kepesertaan jika belum ada.
-        // skipDuplicates mencegah error ketika dua request
-        // peserta yang sama masuk secara bersamaan.
+        // ✅ Poin 2 & 5: Hitung Deadline dan Seed Hash
+        const deadline = schedule.waktuSelesai
+        const hash = crypto
+          .createHash('sha256')
+          .update(session.userId + normalizedScheduleId)
+          .digest('hex')
+
         await tx.examParticipant.createMany({
           data: [
             {
@@ -136,7 +133,8 @@ export async function POST(request: Request) {
               scheduleId: normalizedScheduleId,
               status: 'SEDANG_UJIAN',
               waktuMulai: now,
-              seedAcak: session.userId,
+              deadline: deadline,
+              seedAcak: hash,
             },
           ],
           skipDuplicates: true,
@@ -156,7 +154,6 @@ export async function POST(request: Request) {
           return { type: 'PARTICIPANT_NOT_FOUND' as const }
         }
 
-        // 8. Tolak peserta yang sudah selesai atau dihentikan
         if (participant.status === 'SELESAI') {
           return { type: 'ALREADY_FINISHED' as const }
         }
@@ -165,7 +162,6 @@ export async function POST(request: Request) {
           return { type: 'STOPPED' as const }
         }
 
-        // 9. Aktifkan peserta yang belum mulai
         if (participant.status === 'BELUM_MULAI') {
           const updated = await tx.examParticipant.updateMany({
             where: {
@@ -175,6 +171,8 @@ export async function POST(request: Request) {
             data: {
               status: 'SEDANG_UJIAN',
               waktuMulai: now,
+              deadline: deadline,
+              seedAcak: hash,
             },
           })
 
@@ -215,6 +213,7 @@ export async function POST(request: Request) {
           type: 'SUCCESS' as const,
           participant,
           waktuSelesai: schedule.waktuSelesai,
+          deadline: participant.deadline,
         }
       },
       {
@@ -223,7 +222,6 @@ export async function POST(request: Request) {
       }
     )
 
-    // 10. Tangani hasil validasi
     if (result.type === 'NOT_FOUND') {
       return NextResponse.json(
         { error: 'Jadwal ujian tidak ditemukan.' },
@@ -261,9 +259,7 @@ export async function POST(request: Request) {
 
     if (result.type === 'STOPPED') {
       return NextResponse.json(
-        {
-          error: 'Ujian Anda dihentikan karena pelanggaran. Hubungi Proktor.',
-        },
+        { error: 'Ujian Anda dihentikan karena pelanggaran. Hubungi Proktor.' },
         { status: 403 }
       )
     }
@@ -282,7 +278,6 @@ export async function POST(request: Request) {
       )
     }
 
-    // 11. Ambil soal setelah transaksi selesai
     const questions = await prisma.question.findMany({
       where: {
         scheduleId: normalizedScheduleId,
@@ -304,7 +299,6 @@ export async function POST(request: Request) {
       },
     })
 
-    // 12. Acak soal dan opsi secara konsisten
     const shuffledQuestions = seededShuffle(
       questions,
       result.participant.seedAcak
@@ -327,13 +321,13 @@ export async function POST(request: Request) {
       })),
     }))
 
-    // 13. Kirim data ujian
     return NextResponse.json(
       {
         success: true,
         participantId: result.participant.id,
         questions: safeQuestions,
         waktuSelesai: result.waktuSelesai,
+        deadline: result.deadline, // <-- Kirim deadline ke frontend
         jawabanLama: result.participant.answers,
       },
       {

@@ -1,4 +1,3 @@
-
 'use client'
 
 import { useState, useEffect, useRef, Suspense } from 'react'
@@ -131,14 +130,11 @@ function UjianContent() {
       return false
     }
 
-    // Jika pertanyaan yang sama sedang disimpan,
-    // tunggu proses sebelumnya terlebih dahulu.
     const existingRequest = inFlightRef.current.get(questionId)
 
     if (existingRequest) {
       await existingRequest
 
-      // Periksa apakah ada jawaban terbaru yang menunggu.
       if (pendingAnswersRef.current.has(questionId)) {
         return saveAnswerNow(questionId)
       }
@@ -203,8 +199,6 @@ function UjianContent() {
       inFlightRef.current.delete(questionId)
     }
 
-    // Jika peserta mengubah jawaban ketika request berjalan,
-    // simpan jawaban terbaru setelah request sebelumnya selesai.
     if (success && pendingAnswersRef.current.has(questionId)) {
       return saveAnswerNow(questionId)
     }
@@ -213,16 +207,13 @@ function UjianContent() {
   }
 
   const flushAllAnswers = async (): Promise<boolean> => {
-    // Jangan mengumpulkan ujian jika sedang offline.
     if (!navigator.onLine) {
       return false
     }
 
-    // Batalkan semua timer debounce.
     timersRef.current.forEach((timer) => clearTimeout(timer))
     timersRef.current.clear()
 
-    // Tunggu request yang sudah berjalan.
     const activeRequests = Array.from(
       inFlightRef.current.values()
     )
@@ -231,7 +222,6 @@ function UjianContent() {
       await Promise.all(activeRequests)
     }
 
-    // Kirim semua jawaban yang masih menunggu.
     const questionIds = Array.from(
       pendingAnswersRef.current.keys()
     )
@@ -240,7 +230,6 @@ function UjianContent() {
       questionIds.map((questionId) => saveAnswerNow(questionId))
     )
 
-    // Pastikan tidak ada jawaban yang tertinggal.
     return (
       results.every(Boolean) &&
       pendingAnswersRef.current.size === 0 &&
@@ -384,7 +373,6 @@ function UjianContent() {
       setParticipantId(newParticipantId)
       setQuestions(newQuestions)
 
-      // Ambil jawaban dari server.
       const jawabanMap: Record<string, string> = {}
 
       if (Array.isArray(data.jawabanLama)) {
@@ -393,7 +381,6 @@ function UjianContent() {
         })
       }
 
-      // Pulihkan draft lokal yang belum sempat masuk server.
       const key = `draft_jawaban_${scheduleId}_${newParticipantId}`
       const localDraft = readDraft(key)
 
@@ -406,7 +393,6 @@ function UjianContent() {
           validQuestionIds.has(questionId) &&
           typeof value === 'string'
         ) {
-          // Draft lokal dapat lebih baru daripada jawaban server.
           jawabanMap[questionId] = value
           pendingAnswersRef.current.set(questionId, value)
         }
@@ -415,10 +401,12 @@ function UjianContent() {
       jawabanRef.current = jawabanMap
       setJawaban(jawabanMap)
 
+      // ✅ POIN 2: Gunakan deadline dari server (bukan waktuSelesai)
+      const serverDeadline = data.deadline || data.waktuSelesai
       setSisaWaktu(
         Math.max(
           0,
-          new Date(data.waktuSelesai).getTime() - Date.now()
+          new Date(serverDeadline).getTime() - Date.now()
         )
       )
 
@@ -448,15 +436,12 @@ function UjianContent() {
     jawabanRef.current = updatedAnswers
     setJawaban(updatedAnswers)
 
-    // Simpan langsung ke perangkat sebagai cadangan.
     if (draftKey) {
       writeDraft(draftKey, questionId, value)
     }
 
-    // Catat jawaban terbaru yang harus dikirim.
     pendingAnswersRef.current.set(questionId, value)
 
-    // Reset timer debounce untuk pertanyaan ini.
     const existingTimer = timersRef.current.get(questionId)
 
     if (existingTimer) {
@@ -551,7 +536,6 @@ function UjianContent() {
         )
       }
 
-      // Tunggu semua jawaban tersimpan dahulu.
       const allSaved = await flushAllAnswers()
 
       if (!allSaved) {
@@ -560,7 +544,6 @@ function UjianContent() {
         )
       }
 
-      // Baru kumpulkan ujian setelah autosave selesai.
       const res = await fetch('/api/peserta/ujian', {
         method: 'PUT',
         headers: {
@@ -583,7 +566,6 @@ function UjianContent() {
         setSkorAkhir(data.skor)
       }
 
-      // Hapus draft hanya setelah server berhasil menyelesaikan ujian.
       if (draftKey) {
         try {
           localStorage.removeItem(draftKey)
@@ -645,7 +627,7 @@ function UjianContent() {
   ])
 
   // =========================================
-  // ANTI-CURANG: PINDAH TAB
+  // POIN 1: POLLING STATUS & ANTI-CURANG
   // =========================================
 
   useEffect(() => {
@@ -657,6 +639,23 @@ function UjianContent() {
     ) {
       return
     }
+
+    // ✅ Polling cek status ke server setiap 10 detik
+    const cekStatus = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/peserta/status?participantId=${participantId}`, {
+          cache: 'no-store',
+        })
+        const data = await res.json()
+        
+        if (data.status === 'DIHENTIKAN') {
+          setIsDikunci(true)
+          setPesanDikunci('Ujian Anda dihentikan oleh sistem. Hubungi Proktor.')
+        }
+      } catch (e) {
+        console.error("Gagal cek status", e)
+      }
+    }, 10000)
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
@@ -724,6 +723,7 @@ function UjianContent() {
     )
 
     return () => {
+      clearInterval(cekStatus)
       document.removeEventListener(
         'visibilitychange',
         handleVisibilityChange
