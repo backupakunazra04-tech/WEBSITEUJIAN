@@ -1,4 +1,3 @@
-
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -39,7 +38,7 @@ type ImportResult = {
   message: string
 }
 
-type TabType = 'SEMUA' | 'X' | 'XI' | 'XII' | 'GURU' | 'PROKTOR' | 'ADMIN'
+type TabType = 'SEMUA' | 'X' | 'XI' | 'XII' | 'XIII' | 'GURU' | 'PROKTOR' | 'ADMIN'
 
 const EMPTY_FORM = {
   nama: '',
@@ -55,6 +54,7 @@ const TABS: { id: TabType; label: string }[] = [
   { id: 'X', label: 'Kelas X' },
   { id: 'XI', label: 'Kelas XI' },
   { id: 'XII', label: 'Kelas XII' },
+  { id: 'XIII', label: 'Kelas XIII' }, // ✅ Tambahan
   { id: 'GURU', label: 'Guru' },
   { id: 'PROKTOR', label: 'Proktor' },
   { id: 'ADMIN', label: 'Admin' }
@@ -196,6 +196,9 @@ export default function KelolaUserPage() {
     XII: users.filter(user =>
       user.role === 'PESERTA' && user.gradeLevel === 'XII'
     ).length,
+    XIII: users.filter(user =>
+      user.role === 'PESERTA' && user.gradeLevel === 'XIII'
+    ).length, // ✅ Tambahan
     GURU: users.filter(user => user.role === 'GURU').length,
     PROKTOR: users.filter(user => user.role === 'PROKTOR').length,
     ADMIN: users.filter(user => user.role === 'ADMIN').length
@@ -204,7 +207,7 @@ export default function KelolaUserPage() {
   const filteredUsers = useMemo(() => {
     let result = [...users]
 
-    if (activeTab === 'X' || activeTab === 'XI' || activeTab === 'XII') {
+    if (activeTab === 'X' || activeTab === 'XI' || activeTab === 'XII' || activeTab === 'XIII') {
       result = result.filter(
         user => user.role === 'PESERTA' && user.gradeLevel === activeTab
       )
@@ -432,7 +435,6 @@ export default function KelolaUserPage() {
 
       setImportResults(data.results || [])
 
-      // Ambil ulang data setelah server selesai memproses semua baris.
       await fetchUsers()
 
     } catch (error) {
@@ -549,7 +551,7 @@ export default function KelolaUserPage() {
       </div>
 
       {/* RINGKASAN */}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
         {TABS.map(tab => (
           <button
             key={tab.id}
@@ -971,6 +973,7 @@ export default function KelolaUserPage() {
                     <option value="X">Kelas X</option>
                     <option value="XI">Kelas XI</option>
                     <option value="XII">Kelas XII</option>
+                    <option value="XIII">Kelas XIII</option> {/* ✅ Tambahan */}
                   </select>
                 </div>
               </div>

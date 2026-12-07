@@ -153,14 +153,13 @@ export default function JadwalUjianPage() {
 
   // Helper untuk format tanggal cantik
   const formatDate = (dateString: string) => {
-    // Karena Supabase/Vercel menyimpan dalam UTC, kita paksa browser untuk menampilkannya dalam zona waktu Asia/Jakarta (WIB)
     const d = new Date(dateString)
     return d.toLocaleDateString('id-ID', { 
       weekday: 'long', 
       day: 'numeric', 
       month: 'short', 
       year: 'numeric',
-      timeZone: 'Asia/Jakarta' // ✅ Tambahan Penting
+      timeZone: 'Asia/Jakarta'
     })
   }
   
@@ -169,7 +168,7 @@ export default function JadwalUjianPage() {
     return d.toLocaleTimeString('id-ID', { 
       hour: '2-digit', 
       minute: '2-digit',
-      timeZone: 'Asia/Jakarta' // ✅ Tambahan Penting
+      timeZone: 'Asia/Jakarta'
     }) + ' WIB'
   }
 
@@ -331,6 +330,7 @@ export default function JadwalUjianPage() {
                     <option value="X">Kelas X</option>
                     <option value="XI">Kelas XI</option>
                     <option value="XII">Kelas XII</option>
+                    <option value="XIII">Kelas XIII</option> {/* ✅ Tambahan */}
                   </select>
                 </div>
               </div>

@@ -35,7 +35,7 @@ type Participant = {
     }
   } | null
   totalPelanggaran: number
-  lastViolationDetail?: string | null // ✅ Tambahan untuk alasan
+  lastViolationDetail?: string | null
 }
 
 export default function ProktorDashboard() {
@@ -286,6 +286,38 @@ export default function ProktorDashboard() {
     }
   }
 
+  const handleSelesaikanUjian = async (
+    participantId: string,
+    nama: string
+  ) => {
+    const konfirmasi = window.confirm(
+      `Selesaikan ujian untuk "${nama}"? Nilai akan dihitung dan siswa tidak bisa melanjutkan ujian.`
+    )
+
+    if (!konfirmasi) return
+
+    try {
+      const res = await fetch('/api/proktor/selesaikan', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ participantId }),
+      })
+
+      const data = await res.json()
+
+      if (res.ok) {
+        alert(`Ujian "${nama}" selesai dengan skor ${data.skor || 0}.`)
+        await fetchParticipants(true)
+      } else {
+        alert(data.error || 'Gagal menyelesaikan ujian.')
+      }
+    } catch (error) {
+      alert('Terjadi kesalahan jaringan.')
+    }
+  }
+
   const countPelanggaran = (participant: Participant) => {
     return participant.totalPelanggaran || 0
   }
@@ -530,22 +562,34 @@ export default function ProktorDashboard() {
                                   Selesai
                                 </span>
                               ) : p.status === 'DIHENTIKAN' ? (
-                                <div className="flex flex-col items-center gap-1">
+                                <div className="flex flex-col items-center gap-1.5">
                                   <span className="inline-flex items-center gap-1.5 bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm">
                                     <ShieldAlert size={14} />
                                     Dihentikan
                                   </span>
-                                  {p.lastViolationDetail && (
-                                    <span className="text-[10px] text-red-600 max-w-[150px] text-center">
-                                      Alasan: {p.lastViolationDetail}
+                                  {p.lastViolationDetail ? (
+                                    <div className="bg-red-50 border border-red-200 text-red-700 text-[11px] px-2 py-1 rounded-md max-w-[180px] text-center leading-tight">
+                                      <span className="font-semibold block">Alasan:</span>
+                                      {p.lastViolationDetail}
+                                    </div>
+                                  ) : (
+                                    <span className="text-[11px] text-red-600 italic">
+                                      Pelanggaran berulang
                                     </span>
                                   )}
                                 </div>
                               ) : totalPelanggaran >= 2 ? (
-                                <span className="inline-flex items-center gap-1.5 bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-red-300 animate-pulse">
-                                  <ShieldAlert size={14} />
-                                  {totalPelanggaran} Pelanggaran
-                                </span>
+                                <div className="flex flex-col items-center gap-1">
+                                  <span className="inline-flex items-center gap-1.5 bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-red-300 animate-pulse">
+                                    <ShieldAlert size={14} />
+                                    {totalPelanggaran} Pelanggaran
+                                  </span>
+                                  {p.lastViolationDetail && (
+                                    <span className="text-[10px] text-red-600 italic max-w-[150px] text-center">
+                                      Terakhir: {p.lastViolationDetail}
+                                    </span>
+                                  )}
+                                </div>
                               ) : (
                                 <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-emerald-200">
                                   <CheckCircle size={14} />
@@ -567,6 +611,21 @@ export default function ProktorDashboard() {
                                   title="Buka Kunci / Lanjutkan Ujian"
                                 >
                                   <Unlock size={16} />
+                                </button>
+                              )}
+                              
+                              {p.status === 'SEDANG_UJIAN' && (
+                                <button
+                                  onClick={() =>
+                                    handleSelesaikanUjian(
+                                      p.id,
+                                      namaPeserta
+                                    )
+                                  }
+                                  className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-transparent hover:border-blue-200"
+                                  title="Selesaikan Ujian"
+                                >
+                                  <CheckCircle size={16} />
                                 </button>
                               )}
                             </td>
