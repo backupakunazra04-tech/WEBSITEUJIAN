@@ -38,7 +38,7 @@ type ImportResult = {
   message: string
 }
 
-type TabType = 'SEMUA' | 'X' | 'XI' | 'XII' | 'XIII' | 'GURU' | 'PROKTOR' | 'ADMIN'
+type TabType = 'SEMUA' | 'X' | 'XI' | 'XII' | 'X_3' | 'XI_3' | 'GURU' | 'PROKTOR' | 'ADMIN'
 
 const EMPTY_FORM = {
   nama: '',
@@ -54,7 +54,8 @@ const TABS: { id: TabType; label: string }[] = [
   { id: 'X', label: 'Kelas X' },
   { id: 'XI', label: 'Kelas XI' },
   { id: 'XII', label: 'Kelas XII' },
-  { id: 'XIII', label: 'Kelas XIII' }, // ✅ Tambahan
+  { id: 'X_3', label: 'Kelas X-3' },   // ✅ Tambahan
+  { id: 'XI_3', label: 'Kelas XI-3' }, // ✅ Tambahan
   { id: 'GURU', label: 'Guru' },
   { id: 'PROKTOR', label: 'Proktor' },
   { id: 'ADMIN', label: 'Admin' }
@@ -185,7 +186,7 @@ export default function KelolaUserPage() {
     }
   }
 
-  const counts = useMemo(() => ({
+    const counts = useMemo(() => ({
     SEMUA: users.length,
     X: users.filter(user =>
       user.role === 'PESERTA' && user.gradeLevel === 'X'
@@ -196,18 +197,28 @@ export default function KelolaUserPage() {
     XII: users.filter(user =>
       user.role === 'PESERTA' && user.gradeLevel === 'XII'
     ).length,
-    XIII: users.filter(user =>
-      user.role === 'PESERTA' && user.gradeLevel === 'XIII'
-    ).length, // ✅ Tambahan
+    X_3: users.filter(user => // ✅ Tambahan
+      user.role === 'PESERTA' && user.gradeLevel === 'X_3'
+    ).length,
+    XI_3: users.filter(user => // ✅ Tambahan
+      user.role === 'PESERTA' && user.gradeLevel === 'XI_3'
+    ).length,
     GURU: users.filter(user => user.role === 'GURU').length,
     PROKTOR: users.filter(user => user.role === 'PROKTOR').length,
     ADMIN: users.filter(user => user.role === 'ADMIN').length
   }), [users])
 
-  const filteredUsers = useMemo(() => {
+    const filteredUsers = useMemo(() => {
     let result = [...users]
 
-    if (activeTab === 'X' || activeTab === 'XI' || activeTab === 'XII' || activeTab === 'XIII') {
+    // ✅ Perbaikan: Tambahkan X_3 dan XI_3 ke dalam pengecekan
+    if (
+      activeTab === 'X' || 
+      activeTab === 'XI' || 
+      activeTab === 'XII' ||
+      activeTab === 'X_3' ||
+      activeTab === 'XI_3'
+    ) {
       result = result.filter(
         user => user.role === 'PESERTA' && user.gradeLevel === activeTab
       )
@@ -973,7 +984,8 @@ export default function KelolaUserPage() {
                     <option value="X">Kelas X</option>
                     <option value="XI">Kelas XI</option>
                     <option value="XII">Kelas XII</option>
-                    <option value="XIII">Kelas XIII</option> {/* ✅ Tambahan */}
+                    <option value="X_3">Kelas X-3</option>     {/* ✅ Tambahan */}
+                    <option value="XI_3">Kelas XI-3</option>   {/* ✅ Tambahan */}
                   </select>
                 </div>
               </div>

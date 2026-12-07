@@ -23,7 +23,9 @@ export const GradeLevel = {
   X: 'X',
   XI: 'XI',
   XII: 'XII',
-  XIII: 'XIII'
+  XIII: 'XIII',
+  X_3: 'X_3',
+  XI_3: 'XI_3'
 } as const
 
 export type GradeLevel = (typeof GradeLevel)[keyof typeof GradeLevel]

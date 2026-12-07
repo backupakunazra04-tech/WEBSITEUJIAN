@@ -52,7 +52,8 @@ export default function AssignPage() {
             <option value="X">X</option>
             <option value="XI">XI</option>
             <option value="XII">XII</option>
-            <option value="XIII">XIII</option> {/* ✅ Tambahan */}
+            <option value="X_3">X-3</option>     {/* ✅ Tambahan */}
+            <option value="XI_3">XI-3</option>   {/* ✅ Tambahan */}
           </select>
         </div>
         <button type="submit" className="bg-emerald-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-emerald-700">Simpan</button>

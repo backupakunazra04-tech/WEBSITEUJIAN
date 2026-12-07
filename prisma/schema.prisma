@@ -24,7 +24,9 @@ enum GradeLevel {
   X
   XI
   XII
-  XIII // ✅ Tambahan untuk kelas XIII
+  XIII
+  X_3  // ✅ Tambahan untuk X-3
+  XI_3 // ✅ Tambahan untuk XI-3
 }
 
 enum QuestionType {

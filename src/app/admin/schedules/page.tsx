@@ -224,7 +224,7 @@ export default function JadwalUjianPage() {
                 schedules.map((schedule) => (
                   <tr key={schedule.id} className="hover:bg-emerald-50/30 transition-colors">
                     <td className="px-6 py-4 font-semibold text-slate-800">{schedule.subject.nama}</td>
-                    <td className="px-6 py-4 text-slate-600 font-medium">Kelas {schedule.gradeLevel}</td>
+                    <td className="px-6 py-4 text-slate-600 font-medium">Kelas {schedule.gradeLevel.replace('_', '-')}</td>
                     <td className="px-6 py-4 text-slate-600">
                       <div className="flex flex-col gap-1 text-sm">
                         <span className="flex items-center gap-2"><CalendarDays size={14} className="text-slate-400" /> {formatDate(schedule.waktuMulai)}</span>
@@ -330,7 +330,8 @@ export default function JadwalUjianPage() {
                     <option value="X">Kelas X</option>
                     <option value="XI">Kelas XI</option>
                     <option value="XII">Kelas XII</option>
-                    <option value="XIII">Kelas XIII</option> {/* ✅ Tambahan */}
+                    <option value="X_3">Kelas X-3</option> {/* ✅ Tambahan */}
+                    <option value="XI_3">Kelas XI-3</option> {/* ✅ Tambahan */}
                   </select>
                 </div>
               </div>
