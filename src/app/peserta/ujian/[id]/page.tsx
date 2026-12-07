@@ -206,19 +206,31 @@ function UjianContent() {
     return () => clearInterval(interval)
   }, [isUjianDimulai, isSelesai, isDikunci])
 
-  // Deteksi Fullscreen & Blur (Anti-Curang)
+  // =========================================
+  // DETEKSI KECURANGAN (FULLSCREEN, BLUR, VISIBILITY, ESC)
+  // =========================================
+
   useEffect(() => {
     if (!isUjianDimulai || isSelesai || isDikunci || !participantId) return
 
+    // 1. Deteksi Keluar Fullscreen
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
         catatPelanggaran('SPLIT_SCREEN', 'PELANGGARAN', 'Keluar dari mode layar penuh')
       }
     }
 
+    // 2. Deteksi Tombol Escape (Keluar Fullscreen)
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        catatPelanggaran('SPLIT_SCREEN', 'PELANGGARAN', 'Menekan tombol Escape (keluar fullscreen)')
+      }
+    }
+
+    // 3. Deteksi Kehilangan Fokus (Buka Aplikasi Lain)
     const handleBlur = () => {
       blurTimeoutRef.current = setTimeout(() => {
-        catatPelanggaran('PINDAH_TAB', 'PERINGATAN', 'Kehilangan fokus jendela')
+        catatPelanggaran('PINDAH_TAB', 'PERINGATAN', 'Membuka aplikasi atau jendela lain')
       }, 1000)
     }
 
@@ -229,17 +241,57 @@ function UjianContent() {
       }
     }
 
+    // 4. Deteksi Pindah Tab / Swipe Notifikasi (Android)
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        catatPelanggaran('PINDAH_TAB', 'PERINGATAN', 'Meninggalkan halaman ujian')
+      }
+    }
+
     document.addEventListener('fullscreenchange', handleFullscreenChange)
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange)
+    document.addEventListener('keydown', handleKeyDown)
     window.addEventListener('blur', handleBlur)
     window.addEventListener('focus', handleFocus)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
 
     return () => {
       document.removeEventListener('fullscreenchange', handleFullscreenChange)
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
+      document.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('blur', handleBlur)
       window.removeEventListener('focus', handleFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
     }
   }, [isUjianDimulai, isSelesai, isDikunci, participantId])
+
+  // =========================================
+  // JARING PENGAMAN: KIRIM SAAT HALAMAN DITUTUP
+  // =========================================
+
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (dirtyQuestionsRef.current.size > 0 && participantId) {
+        const payload = {
+          participantId,
+          answers: Object.fromEntries(
+            Array.from(dirtyQuestionsRef.current).map(qId => [qId, jawabanRef.current[qId] || ''])
+          )
+        }
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' })
+        navigator.sendBeacon('/api/peserta/ujian', blob)
+      }
+    }
+
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    window.addEventListener('pagehide', handleBeforeUnload)
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload)
+      window.removeEventListener('pagehide', handleBeforeUnload)
+    }
+  }, [participantId])
 
   // =========================================
   // FUNGSI PENDUKUNG
@@ -300,6 +352,7 @@ function UjianContent() {
       setSisaWaktu(Math.max(0, new Date(deadline).getTime() - Date.now()))
       setIsUjianDimulai(true)
 
+      // Paksa masuk fullscreen
       if (document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen().catch(() => {})
       }
@@ -466,7 +519,6 @@ function UjianContent() {
             <Clock size={14} className="md:w-4 md:h-4" /> {formatWaktu(sisaWaktu)}
           </div>
 
-          {/* Status Simpan */}
           <div className={`flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-medium border ${
             saveStatus === 'saved_local' ? 'bg-blue-50 text-blue-700 border-blue-200' :
             saveStatus === 'saving_server' ? 'bg-amber-50 text-amber-700 border-amber-200' :
