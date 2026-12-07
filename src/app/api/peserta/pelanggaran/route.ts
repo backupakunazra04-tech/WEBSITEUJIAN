@@ -44,7 +44,7 @@ export async function POST(request: Request) {
       participantId,
       scheduleId,
       tipe,
-      detail, // ✅ Tangkap detail dari frontend
+      detail,
     } = body as {
       participantId?: unknown
       scheduleId?: unknown
@@ -72,7 +72,6 @@ export async function POST(request: Request) {
     const normalizedScheduleId = scheduleId.trim()
     const detailText = typeof detail === 'string' ? detail.trim() : null
 
-    // Server menentukan level
     const level: ViolationLevel =
       tipe === ViolationType.KEMBALI_KE_TAB
         ? ViolationLevel.PERINGATAN
@@ -80,7 +79,6 @@ export async function POST(request: Request) {
 
     const result = await prisma.$transaction(
       async (tx) => {
-        // Kunci baris peserta
         const lockedParticipant = await tx.$queryRaw<
           { id: string }[]
         >`
@@ -106,11 +104,10 @@ export async function POST(request: Request) {
             scheduleId: normalizedScheduleId,
             tipe: tipe as ViolationType,
             level,
-            detail: detailText, // ✅ Simpan detail di sini
+            detail: detailText,
           },
         })
 
-        // Kembali ke tab tidak menambah jumlah pelanggaran.
         if (level === ViolationLevel.PERINGATAN) {
           return {
             type: 'SUCCESS' as const,

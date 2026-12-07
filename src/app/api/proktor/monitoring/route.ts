@@ -1,11 +1,9 @@
-
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 
 export async function GET() {
   try {
-    // 1. Validasi sesi Proktor
     const session = await getSession()
 
     if (
@@ -23,7 +21,6 @@ export async function GET() {
       )
     }
 
-    // 2. Ambil peserta hanya dari jadwal yang sedang AKTIF
     const participants = await prisma.examParticipant.findMany({
       where: {
         status: {
@@ -58,6 +55,12 @@ export async function GET() {
             },
           },
         },
+        // ✅ Ambil detail pelanggaran terakhir
+        violations: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { detail: true, tipe: true },
+        },
       },
       orderBy: [
         { status: 'asc' },
@@ -66,28 +69,20 @@ export async function GET() {
       ],
     })
 
-    // 3. Hitung pelanggaran langsung di database
-    const participantIds = participants.map(
-      (participant) => participant.id
-    )
+    const participantIds = participants.map((p) => p.id)
 
     const violationCounts =
       participantIds.length > 0
         ? await prisma.violation.groupBy({
             by: ['participantId'],
             where: {
-              participantId: {
-                in: participantIds,
-              },
+              participantId: { in: participantIds },
               level: 'PELANGGARAN',
             },
-            _count: {
-              _all: true,
-            },
+            _count: { _all: true },
           })
         : []
 
-    // 4. Buat pemetaan jumlah pelanggaran
     const countMap = new Map(
       violationCounts.map((item) => [
         item.participantId,
@@ -95,14 +90,17 @@ export async function GET() {
       ])
     )
 
-    // 5. Gabungkan data peserta dan pelanggaran
-    const result = participants.map((participant) => ({
-      ...participant,
-      totalPelanggaran:
-        countMap.get(participant.id) ?? 0,
-    }))
+    const result = participants.map((participant) => {
+      // Ambil detail terakhir dari array violations (jika ada)
+      const lastViolation = participant.violations[0]
+      
+      return {
+        ...participant,
+        totalPelanggaran: countMap.get(participant.id) ?? 0,
+        lastViolationDetail: lastViolation?.detail || lastViolation?.tipe || null, // ✅ Tambahan
+      }
+    })
 
-    // 6. Kirim hasil monitoring
     return NextResponse.json(
       {
         success: true,
@@ -116,14 +114,11 @@ export async function GET() {
     )
   } catch (error) {
     console.error('Monitoring proktor error:', error)
-
     return NextResponse.json(
       { error: 'Gagal mengambil data monitoring' },
       {
         status: 500,
-        headers: {
-          'Cache-Control': 'no-store',
-        },
+        headers: { 'Cache-Control': 'no-store' },
       }
     )
   }
