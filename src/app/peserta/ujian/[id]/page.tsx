@@ -238,39 +238,37 @@ function UjianContent() {
       }
     }
 
-    // 2. Deteksi Pindah Tab (Visibility Change) dengan Toleransi 5 Detik
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        // Saat mulai meninggalkan halaman, catat waktunya
-        hiddenStartTimeRef.current = Date.now()
-        setIsTabHidden(true)
-      } else {
-        // Saat kembali ke halaman
-        setIsTabHidden(false)
-        
-        if (hiddenStartTimeRef.current) {
-          const duration = Date.now() - hiddenStartTimeRef.current
-          const durationSeconds = Math.round(duration / 1000)
+  // 2. Deteksi Pindah Tab (Visibility Change) dengan Toleransi 10 Detik
+  const handleVisibilityChange = () => {
+    if (document.hidden) {
+      hiddenStartTimeRef.current = Date.now()
+      setIsTabHidden(true)
+    } else {
+      setIsTabHidden(false)
 
-          if (duration > 5000) {
-            // ✅ Jika > 5 detik, anggap PELANGGARAN SERIUS
-            catatPelanggaran(
-              'PINDAH_TAB', 
-              'PELANGGARAN', 
-              `Pindah tab/aplikasi selama ${durationSeconds} detik`
-            )
-          } else {
-            // ✅ Jika < 5 detik, hanya PERINGATAN (layar mati/notifikasi)
-            catatPelanggaran(
-              'PINDAH_TAB', 
-              'PERINGATAN', 
-              `Layar mati/notifikasi singkat (${durationSeconds} detik)`
-            )
-          }
-          hiddenStartTimeRef.current = null
+      if (hiddenStartTimeRef.current) {
+        const duration = Date.now() - hiddenStartTimeRef.current
+        const durationSeconds = Math.round(duration / 1000)
+
+        if (duration > 10000) {
+          // ✅ Jika > 10 detik, PELANGGARAN SERIUS
+          catatPelanggaran(
+            'PINDAH_TAB',
+            'PELANGGARAN',
+            `Pindah tab/aplikasi selama ${durationSeconds} detik`
+          )
+        } else {
+          // ✅ Jika < 10 detik, PERINGATAN (layar mati/notifikasi)
+          catatPelanggaran(
+            'PINDAH_TAB',
+            'PERINGATAN',
+            `Layar mati/notifikasi singkat (${durationSeconds} detik)`
+          )
         }
+        hiddenStartTimeRef.current = null
       }
     }
+  }
 
     window.addEventListener('blur', handleBlur)
     window.addEventListener('focus', handleFocus)
