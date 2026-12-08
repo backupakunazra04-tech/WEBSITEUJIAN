@@ -12,7 +12,6 @@ import {
   WifiOff,
   ChevronLeft,
   ChevronRight,
-  Maximize,
 } from 'lucide-react'
 
 function UjianContent() {
@@ -45,6 +44,7 @@ function UjianContent() {
   const [jawaban, setJawaban] = useState<Record<string, string>>({})
   const [sisaWaktu, setSisaWaktu] = useState(0)
   const [skorAkhir, setSkorAkhir] = useState(0)
+  const [deadline, setDeadline] = useState<Date | null>(null)
 
   // State Anti-Curang & Koneksi
   const [isTabHidden, setIsTabHidden] = useState(false)
@@ -56,8 +56,10 @@ function UjianContent() {
   const dirtyQuestionsRef = useRef<Set<string>>(new Set())
   const inFlightRef = useRef<boolean>(false)
   const finishInProgressRef = useRef(false)
-  const visibilityWasHiddenRef = useRef(false)
-  const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  
+  // ✅ Referensi untuk melacak waktu mulai meninggalkan halaman
+  const hiddenStartTimeRef = useRef<number | null>(null)
+  const blurStartTimeRef = useRef<number | null>(null)
 
   const draftKey = participantId
     ? `draft_jawaban_${scheduleId}_${participantId}`
@@ -93,9 +95,12 @@ function UjianContent() {
   // KIRIM MASSAL KE SERVER (5 MENIT)
   // =========================================
 
-  const flushAnswers = async (force = false) => {
-    if (!navigator.onLine || !participantId || inFlightRef.current) return
-    if (dirtyQuestionsRef.current.size === 0 && !force) return
+  const flushAnswers = async (force = false): Promise<boolean> => {
+    if (!navigator.onLine || !participantId || inFlightRef.current) {
+      setSaveStatus('error')
+      return false
+    }
+    if (dirtyQuestionsRef.current.size === 0 && !force) return true
 
     inFlightRef.current = true
     setSaveStatus('saving_server')
@@ -119,9 +124,11 @@ function UjianContent() {
 
       dirtyQuestionsRef.current.clear()
       setSaveStatus('saved_server')
+      return true
     } catch (error) {
       console.error('Gagal simpan massal:', error)
       setSaveStatus('error')
+      return false
     } finally {
       inFlightRef.current = false
     }
@@ -185,12 +192,15 @@ function UjianContent() {
     return () => clearInterval(i)
   }, [waktuMulai])
 
-  // Timer Ujian
+  // Timer Ujian (Hitung ulang dari deadline)
   useEffect(() => {
-    if (!isUjianDimulai || isSelesai || isDikunci || sisaWaktu <= 0) return
-    const t = setInterval(() => setSisaWaktu(p => Math.max(0, p - 1000)), 1000)
+    if (!isUjianDimulai || isSelesai || isDikunci || !deadline) return
+    const t = setInterval(() => {
+      const remaining = deadline.getTime() - Date.now()
+      setSisaWaktu(Math.max(0, remaining))
+    }, 1000)
     return () => clearInterval(t)
-  }, [isUjianDimulai, isSelesai, isDikunci])
+  }, [isUjianDimulai, isSelesai, isDikunci, deadline])
 
   // Auto-submit saat habis
   useEffect(() => {
@@ -207,91 +217,88 @@ function UjianContent() {
   }, [isUjianDimulai, isSelesai, isDikunci])
 
   // =========================================
-  // DETEKSI KECURANGAN (FULLSCREEN, BLUR, VISIBILITY, ESC)
+  // DETEKSI KECURANGAN (TANPA FULLSCREEN)
   // =========================================
 
   useEffect(() => {
     if (!isUjianDimulai || isSelesai || isDikunci || !participantId) return
 
-    // 1. Deteksi Keluar Fullscreen
-    const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
-        catatPelanggaran('SPLIT_SCREEN', 'PELANGGARAN', 'Keluar dari mode layar penuh')
-      }
-    }
-
-    // 2. Deteksi Tombol Escape (Keluar Fullscreen)
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        catatPelanggaran('SPLIT_SCREEN', 'PELANGGARAN', 'Menekan tombol Escape (keluar fullscreen)')
-      }
-    }
-
-    // 3. Deteksi Kehilangan Fokus (Buka Aplikasi Lain)
+    // 1. Deteksi Kehilangan Fokus (Buka Aplikasi Lain)
     const handleBlur = () => {
-      blurTimeoutRef.current = setTimeout(() => {
-        catatPelanggaran('PINDAH_TAB', 'PERINGATAN', 'Membuka aplikasi atau jendela lain')
-      }, 1000)
+      blurStartTimeRef.current = Date.now()
     }
 
     const handleFocus = () => {
-      if (blurTimeoutRef.current) {
-        clearTimeout(blurTimeoutRef.current)
-        blurTimeoutRef.current = null
+      if (blurStartTimeRef.current) {
+        const duration = Date.now() - blurStartTimeRef.current
+        if (duration > 2000) { // Abaikan jika < 2 detik
+          catatPelanggaran('PINDAH_TAB', 'PERINGATAN', 'Membuka aplikasi atau jendela lain')
+        }
+        blurStartTimeRef.current = null
       }
     }
 
-    // 4. Deteksi Pindah Tab / Swipe Notifikasi (Android)
+    // 2. Deteksi Pindah Tab (Visibility Change) dengan Toleransi 5 Detik
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        catatPelanggaran('PINDAH_TAB', 'PERINGATAN', 'Meninggalkan halaman ujian')
+        // Saat mulai meninggalkan halaman, catat waktunya
+        hiddenStartTimeRef.current = Date.now()
+        setIsTabHidden(true)
+      } else {
+        // Saat kembali ke halaman
+        setIsTabHidden(false)
+        
+        if (hiddenStartTimeRef.current) {
+          const duration = Date.now() - hiddenStartTimeRef.current
+          const durationSeconds = Math.round(duration / 1000)
+
+          if (duration > 5000) {
+            // ✅ Jika > 5 detik, anggap PELANGGARAN SERIUS
+            catatPelanggaran(
+              'PINDAH_TAB', 
+              'PELANGGARAN', 
+              `Pindah tab/aplikasi selama ${durationSeconds} detik`
+            )
+          } else {
+            // ✅ Jika < 5 detik, hanya PERINGATAN (layar mati/notifikasi)
+            catatPelanggaran(
+              'PINDAH_TAB', 
+              'PERINGATAN', 
+              `Layar mati/notifikasi singkat (${durationSeconds} detik)`
+            )
+          }
+          hiddenStartTimeRef.current = null
+        }
       }
     }
 
-    document.addEventListener('fullscreenchange', handleFullscreenChange)
-    document.addEventListener('webkitfullscreenchange', handleFullscreenChange)
-    document.addEventListener('keydown', handleKeyDown)
     window.addEventListener('blur', handleBlur)
     window.addEventListener('focus', handleFocus)
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
     return () => {
-      document.removeEventListener('fullscreenchange', handleFullscreenChange)
-      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
-      document.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('blur', handleBlur)
       window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
-      if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
     }
   }, [isUjianDimulai, isSelesai, isDikunci, participantId])
 
   // =========================================
-  // JARING PENGAMAN: KIRIM SAAT HALAMAN DITUTUP
+  // KONFIRMASI SEBELUM KELUAR (REFRESH/TUTUP)
   // =========================================
 
   useEffect(() => {
-    const handleBeforeUnload = () => {
-      if (dirtyQuestionsRef.current.size > 0 && participantId) {
-        const payload = {
-          participantId,
-          answers: Object.fromEntries(
-            Array.from(dirtyQuestionsRef.current).map(qId => [qId, jawabanRef.current[qId] || ''])
-          )
-        }
-        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' })
-        navigator.sendBeacon('/api/peserta/ujian', blob)
-      }
+    if (!isUjianDimulai || isSelesai || isDikunci) return
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = 'Apakah Anda yakin ingin meninggalkan halaman ujian? Jawaban yang belum tersimpan akan hilang.'
+      return e.returnValue
     }
 
     window.addEventListener('beforeunload', handleBeforeUnload)
-    window.addEventListener('pagehide', handleBeforeUnload)
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload)
-      window.removeEventListener('pagehide', handleBeforeUnload)
-    }
-  }, [participantId])
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [isUjianDimulai, isSelesai, isDikunci])
 
   // =========================================
   // FUNGSI PENDUKUNG
@@ -348,14 +355,11 @@ function UjianContent() {
       jawabanRef.current = jawabanMap
       setJawaban(jawabanMap)
 
-      const deadline = data.deadline || data.waktuSelesai
-      setSisaWaktu(Math.max(0, new Date(deadline).getTime() - Date.now()))
+      const serverDeadline = data.deadline || data.waktuSelesai
+      const deadlineDate = new Date(serverDeadline)
+      setDeadline(deadlineDate)
+      setSisaWaktu(Math.max(0, deadlineDate.getTime() - Date.now()))
       setIsUjianDimulai(true)
-
-      // Paksa masuk fullscreen
-      if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen().catch(() => {})
-      }
     } catch (err: any) {
       setError(err.message || 'Terjadi kesalahan.')
     } finally {
@@ -391,7 +395,10 @@ function UjianContent() {
     try {
       if (!navigator.onLine) throw new Error('Koneksi internet terputus.')
 
-      await flushAnswers(true)
+      const allSaved = await flushAnswers(true)
+      if (!allSaved) {
+        throw new Error('Jawaban belum terkirim ke server. Periksa koneksi internet Anda dan coba lagi.')
+      }
 
       const res = await fetch('/api/peserta/ujian', {
         method: 'PUT',
@@ -404,8 +411,6 @@ function UjianContent() {
       if (data.skor !== undefined) setSkorAkhir(data.skor)
       if (draftKey) localStorage.removeItem(draftKey)
       setIsSelesai(true)
-
-      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
     } catch (err: any) {
       alert(err.message || 'Gagal menyelesaikan ujian.')
     } finally {
@@ -523,13 +528,13 @@ function UjianContent() {
             saveStatus === 'saved_local' ? 'bg-blue-50 text-blue-700 border-blue-200' :
             saveStatus === 'saving_server' ? 'bg-amber-50 text-amber-700 border-amber-200' :
             saveStatus === 'saved_server' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-            saveStatus === 'error' ? 'bg-red-50 text-red-700 border-red-200' :
+            saveStatus === 'error' ? 'bg-red-50 text-red-700 border-red-200 animate-pulse' :
             'hidden'
           }`}>
             {saveStatus === 'saved_local' && 'Tersimpan di Perangkat'}
             {saveStatus === 'saving_server' && 'Menyimpan ke Server...'}
             {saveStatus === 'saved_server' && 'Tersimpan di Server'}
-            {saveStatus === 'error' && 'Gagal Simpan'}
+            {saveStatus === 'error' && 'Gagal Simpan!'}
           </div>
 
           <button onClick={() => handleSelesaiUjian(false)} disabled={isSubmitting} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 md:px-4 py-1.5 md:py-2 rounded-lg font-medium transition-colors text-sm md:text-base disabled:opacity-50">

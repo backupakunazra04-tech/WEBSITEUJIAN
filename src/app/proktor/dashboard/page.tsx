@@ -10,6 +10,8 @@ import {
   Key,
   Play,
   Unlock,
+  History,
+  X,
 } from 'lucide-react'
 
 type Schedule = {
@@ -44,6 +46,12 @@ export default function ProktorDashboard() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+
+  // ✅ State untuk Modal Riwayat
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false)
+  const [selectedParticipant, setSelectedParticipant] = useState<Participant | null>(null)
+  const [historyData, setHistoryData] = useState<any[]>([])
+  const [loadingHistory, setLoadingHistory] = useState(false)
 
   const prevViolationsRef = useRef<Map<string, number>>(new Map())
   const isFetchingRef = useRef(false)
@@ -315,6 +323,27 @@ export default function ProktorDashboard() {
       }
     } catch (error) {
       alert('Terjadi kesalahan jaringan.')
+    }
+  }
+
+  const handleOpenHistory = async (participant: Participant) => {
+    setSelectedParticipant(participant)
+    setIsHistoryModalOpen(true)
+    setLoadingHistory(true)
+    setHistoryData([])
+
+    try {
+      const res = await fetch(`/api/proktor/violations?participantId=${participant.id}`)
+      const data = await res.json()
+      if (res.ok) {
+        setHistoryData(data.violations || [])
+      } else {
+        alert(data.error || 'Gagal mengambil riwayat.')
+      }
+    } catch (error) {
+      alert('Terjadi kesalahan jaringan.')
+    } finally {
+      setLoadingHistory(false)
     }
   }
 
@@ -599,14 +628,18 @@ export default function ProktorDashboard() {
                             </td>
 
                             <td className="px-5 py-4 text-right">
+                              {/* ✅ Tombol Riwayat */}
+                              <button
+                                onClick={() => handleOpenHistory(p)}
+                                className="p-2 text-slate-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors border border-transparent hover:border-purple-200 mr-1"
+                                title="Lihat Riwayat Aktivitas"
+                              >
+                                <History size={16} />
+                              </button>
+
                               {p.status === 'DIHENTIKAN' && (
                                 <button
-                                  onClick={() =>
-                                    handleBukaKunci(
-                                      p.id,
-                                      namaPeserta
-                                    )
-                                  }
+                                  onClick={() => handleBukaKunci(p.id, namaPeserta)}
                                   className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-200"
                                   title="Buka Kunci / Lanjutkan Ujian"
                                 >
@@ -616,12 +649,7 @@ export default function ProktorDashboard() {
                               
                               {p.status === 'SEDANG_UJIAN' && (
                                 <button
-                                  onClick={() =>
-                                    handleSelesaikanUjian(
-                                      p.id,
-                                      namaPeserta
-                                    )
-                                  }
+                                  onClick={() => handleSelesaikanUjian(p.id, namaPeserta)}
                                   className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-transparent hover:border-blue-200"
                                   title="Selesaikan Ujian"
                                 >
@@ -665,6 +693,85 @@ export default function ProktorDashboard() {
           </div>
         </div>
       </div>
+
+      {/* ✅ MODAL RIWAYAT PELANGGARAN (DIPASANG DI SINI) */}
+      {isHistoryModalOpen && selectedParticipant && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+            {/* Header Modal */}
+            <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-slate-50">
+              <div>
+                <h3 className="font-bold text-lg text-slate-800">
+                  Riwayat Aktivitas: {selectedParticipant.user?.nama}
+                </h3>
+                <p className="text-sm text-slate-500">
+                  Kelas {selectedParticipant.user?.gradeLevel} | Mapel: {selectedParticipant.schedule?.subject?.nama}
+                </p>
+              </div>
+              <button
+                onClick={() => setIsHistoryModalOpen(false)}
+                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-lg"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Body Modal */}
+            <div className="flex-1 overflow-y-auto p-5">
+              {loadingHistory ? (
+                <div className="flex flex-col items-center justify-center py-10">
+                  <RefreshCw size={24} className="animate-spin text-emerald-600 mb-2" />
+                  <p className="text-slate-500">Memuat riwayat...</p>
+                </div>
+              ) : historyData.length === 0 ? (
+                <div className="text-center py-10 text-slate-500">
+                  <ShieldAlert size={40} className="mx-auto text-slate-300 mb-3" />
+                  <p>Tidak ada pelanggaran yang tercatat untuk siswa ini.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {historyData.map((v, idx) => (
+                    <div key={v.id} className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+                      <div className={`p-2 rounded-full shrink-0 ${v.level === 'PELANGGARAN' ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'}`}>
+                        <ShieldAlert size={16} />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex justify-between items-start">
+                          <p className="font-semibold text-slate-800">{v.detail || v.tipe}</p>
+                          <span className="text-xs text-slate-500">
+                            {new Date(v.createdAt).toLocaleString('id-ID', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })}
+                          </span>
+                        </div>
+                        <div className="flex gap-2 mt-1">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${v.level === 'PELANGGARAN' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                            {v.level}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-500 bg-slate-200 px-2 py-0.5 rounded">
+                            {v.tipe}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Footer Modal */}
+            <div className="p-4 border-t border-slate-100 bg-slate-50 text-right">
+              <button
+                onClick={() => setIsHistoryModalOpen(false)}
+                className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium rounded-lg"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

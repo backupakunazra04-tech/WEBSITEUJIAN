@@ -127,8 +127,7 @@ export async function POST(request: Request) {
           select: { maxPelanggaran: true },
         })
 
-        const batasPelanggaran =
-          setting?.maxPelanggaran ?? 2
+        const batasPelanggaran = setting?.maxPelanggaran ?? 5 // ✅ Fallback menjadi 5
 
         if (totalPelanggaran >= batasPelanggaran) {
           await tx.examParticipant.updateMany({

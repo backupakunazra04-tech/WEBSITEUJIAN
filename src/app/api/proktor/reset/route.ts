@@ -45,8 +45,7 @@ export async function PUT(request: Request) {
         return { type: 'NOT_FOUND' as const }
       }
 
-      // ✅ PERBAIKAN: Hanya tolak jika siswa sudah SELESAI.
-      // Status lain (DIHENTIKAN, SEDANG_UJIAN, dll) BOLEH direset.
+      // Hanya tolak jika siswa sudah SELESAI.
       if (participant.status === 'SELESAI') {
         return {
           type: 'ALREADY_FINISHED' as const,
@@ -54,17 +53,15 @@ export async function PUT(request: Request) {
         }
       }
 
-      // ✅ POIN 6: Hapus semua pelanggaran peserta ini
-      await tx.violation.deleteMany({
-        where: { participantId: id }
-      })
+      // ✅ TIDAK ADA tx.violation.deleteMany() DI SINI
+      // Pelanggaran tetap tersimpan untuk riwayat.
 
-      // ✅ Paksa kembalikan status peserta menjadi SEDANG_UJIAN
+      // Paksa kembalikan status peserta menjadi SEDANG_UJIAN
       await tx.examParticipant.update({
         where: { id },
         data: {
           status: 'SEDANG_UJIAN',
-          waktuSelesai: null, // Pastikan waktu selesai di-reset
+          waktuSelesai: null,
         },
       })
 
@@ -72,7 +69,7 @@ export async function PUT(request: Request) {
         data: {
           userId: session.userId,
           aksi: 'RESET_PESERTA',
-          detail: `Proktor membuka kunci dan menghapus pelanggaran untuk peserta ${participant.user.nama} (ID: ${id})`,
+          detail: `Proktor membuka kunci ujian untuk peserta ${participant.user.nama} (ID: ${id}) TANPA menghapus riwayat pelanggaran.`,
         },
       })
 
