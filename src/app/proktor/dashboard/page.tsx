@@ -682,7 +682,7 @@ export default function ProktorDashboard() {
 
                 <p className="text-sm text-red-700 leading-relaxed">
                   Peserta yang mendapatkan{' '}
-                  <strong>2 Pelanggaran</strong> akan otomatis
+                  <strong>5 Pelanggaran</strong> akan otomatis
                   dihentikan ujiannya oleh sistem. Jika siswa
                   terlanjur keluar atau ingin mengulang, klik ikon
                   Gembok Terbuka (Unlock) agar mereka bisa login
