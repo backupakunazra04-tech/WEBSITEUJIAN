@@ -44,22 +44,7 @@ export async function POST(request: Request) {
     const dateMulai = new Date(`${waktuMulai}:00+07:00`)
     const dateSelesai = new Date(`${waktuSelesai}:00+07:00`)
 
-    // Validasi: Cek apakah jam bentrok dengan jadwal lain di kelas yang sama
-    const bentrok = await prisma.examSchedule.findFirst({
-      where: {
-        gradeLevel,
-        OR: [
-          {
-            waktuMulai: { lt: dateSelesai },
-            waktuSelesai: { gt: dateMulai }
-          }
-        ]
-      }
-    })
-
-    if (bentrok) {
-      return NextResponse.json({ error: 'Jadwal bentrok dengan ujian lain di kelas ini!' }, { status: 400 })
-    }
+    // ✅ VALIDASI BENTROK TELAH DIHAPUS
 
     const schedule = await prisma.examSchedule.create({
       data: {
