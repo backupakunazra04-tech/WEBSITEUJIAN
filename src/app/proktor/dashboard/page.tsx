@@ -294,23 +294,17 @@ export default function ProktorDashboard() {
     }
   }
 
-  const handleSelesaikanUjian = async (
-    participantId: string,
-    nama: string
-  ) => {
+    const handleSelesaikanUjian = async (participantId: string, nama: string) => {
     const konfirmasi = window.confirm(
       `Selesaikan ujian untuk "${nama}"? Nilai akan dihitung dan siswa tidak bisa melanjutkan ujian.`
     )
-
     if (!konfirmasi) return
 
     try {
       const res = await fetch('/api/proktor/selesaikan', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ participantId }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ participantId }), // ✅ Kirim participantId
       })
 
       const data = await res.json()
