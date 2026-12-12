@@ -57,9 +57,12 @@ function UjianContent() {
   const inFlightRef = useRef<boolean>(false)
   const finishInProgressRef = useRef(false)
   
-  // ✅ Referensi untuk melacak waktu mulai meninggalkan halaman
+  // Referensi untuk melacak waktu mulai meninggalkan halaman
   const hiddenStartTimeRef = useRef<number | null>(null)
   const blurStartTimeRef = useRef<number | null>(null)
+
+  // ✅ Debounce timer untuk autosave 1.5 detik
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const draftKey = participantId
     ? `draft_jawaban_${scheduleId}_${participantId}`
@@ -92,7 +95,7 @@ function UjianContent() {
   }
 
   // =========================================
-  // KIRIM MASSAL KE SERVER (5 MENIT)
+  // KIRIM JAWABAN KE SERVER (DEBOUNCE 1.5 DETIK)
   // =========================================
 
   const flushAnswers = async (force = false): Promise<boolean> => {
@@ -118,15 +121,16 @@ function UjianContent() {
           participantId,
           answers: payload,
         }),
+        credentials: 'include', // ✅ Kirim cookie
       })
 
-      if (!res.ok) throw new Error('Gagal simpan massal')
+      if (!res.ok) throw new Error('Gagal simpan')
 
       dirtyQuestionsRef.current.clear()
       setSaveStatus('saved_server')
       return true
     } catch (error) {
-      console.error('Gagal simpan massal:', error)
+      console.error('Gagal simpan:', error)
       setSaveStatus('error')
       return false
     } finally {
@@ -209,13 +213,6 @@ function UjianContent() {
     }
   }, [isUjianDimulai, isSelesai, isDikunci, sisaWaktu])
 
-  // Autosave Massal 5 Menit
-  useEffect(() => {
-    if (!isUjianDimulai || isSelesai || isDikunci) return
-    const interval = setInterval(() => { void flushAnswers() }, 5 * 60 * 1000)
-    return () => clearInterval(interval)
-  }, [isUjianDimulai, isSelesai, isDikunci])
-
   // =========================================
   // DETEKSI KECURANGAN (TANPA FULLSCREEN)
   // =========================================
@@ -223,7 +220,7 @@ function UjianContent() {
   useEffect(() => {
     if (!isUjianDimulai || isSelesai || isDikunci || !participantId) return
 
-    // 1. Deteksi Kehilangan Fokus (Buka Aplikasi Lain)
+    // 1. Deteksi Kehilangan Fokus (Buka Aplikasi Lain) - Abaikan jika < 2 detik
     const handleBlur = () => {
       blurStartTimeRef.current = Date.now()
     }
@@ -238,37 +235,36 @@ function UjianContent() {
       }
     }
 
-  // 2. Deteksi Pindah Tab (Visibility Change) dengan Toleransi 10 Detik
-  const handleVisibilityChange = () => {
-    if (document.hidden) {
-      hiddenStartTimeRef.current = Date.now()
-      setIsTabHidden(true)
-    } else {
-      setIsTabHidden(false)
+    // 2. Deteksi Pindah Tab (Visibility Change) dengan Toleransi 10 Detik
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        hiddenStartTimeRef.current = Date.now()
+        setIsTabHidden(true)
+      } else {
+        setIsTabHidden(false)
+        if (hiddenStartTimeRef.current) {
+          const duration = Date.now() - hiddenStartTimeRef.current
+          const durationSeconds = Math.round(duration / 1000)
 
-      if (hiddenStartTimeRef.current) {
-        const duration = Date.now() - hiddenStartTimeRef.current
-        const durationSeconds = Math.round(duration / 1000)
-
-        if (duration > 10000) {
-          // ✅ Jika > 10 detik, PELANGGARAN SERIUS
-          catatPelanggaran(
-            'PINDAH_TAB',
-            'PELANGGARAN',
-            `Pindah tab/aplikasi selama ${durationSeconds} detik`
-          )
-        } else {
-          // ✅ Jika < 10 detik, PERINGATAN (layar mati/notifikasi)
-          catatPelanggaran(
-            'PINDAH_TAB',
-            'PERINGATAN',
-            `Layar mati/notifikasi singkat (${durationSeconds} detik)`
-          )
+          if (duration > 10000) {
+            // ✅ Jika > 10 detik, PELANGGARAN SERIUS
+            catatPelanggaran(
+              'PINDAH_TAB',
+              'PELANGGARAN',
+              `Pindah tab/aplikasi selama ${durationSeconds} detik`
+            )
+          } else {
+            // ✅ Jika < 10 detik, PERINGATAN (layar mati/notifikasi)
+            catatPelanggaran(
+              'PINDAH_TAB',
+              'PERINGATAN',
+              `Layar mati/notifikasi singkat (${durationSeconds} detik)`
+            )
+          }
+          hiddenStartTimeRef.current = null
         }
-        hiddenStartTimeRef.current = null
       }
     }
-  }
 
     window.addEventListener('blur', handleBlur)
     window.addEventListener('focus', handleFocus)
@@ -308,6 +304,7 @@ function UjianContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ participantId, scheduleId, tipe, level, detail }),
+        credentials: 'include',
       })
     } catch (e) {
       console.error('Gagal catat pelanggaran', e)
@@ -325,6 +322,7 @@ function UjianContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scheduleId, token }),
+        credentials: 'include',
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Gagal memulai ujian.')
@@ -365,6 +363,7 @@ function UjianContent() {
     }
   }
 
+  // ✅ Jawab soal dengan Debounce 1.5 Detik
   const handleJawab = (questionId: string, value: string) => {
     if (isSelesai || isDikunci || isSubmitting) return
 
@@ -375,6 +374,16 @@ function UjianContent() {
     if (draftKey) writeDraft(draftKey, questionId, value)
     dirtyQuestionsRef.current.add(questionId)
     setSaveStatus('saved_local')
+
+    // Hapus timer debounce sebelumnya (jika ada)
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current)
+    }
+
+    // Set timer debounce baru (1.5 detik)
+    debounceTimerRef.current = setTimeout(() => {
+      void flushAnswers()
+    }, 1500)
   }
 
   const handleSelesaiUjian = async (isAutoSubmit = false) => {
@@ -391,17 +400,18 @@ function UjianContent() {
     setIsSubmitting(true)
 
     try {
-      if (!navigator.onLine) throw new Error('Koneksi internet terputus.')
-
-      const allSaved = await flushAnswers(true)
-      if (!allSaved) {
-        throw new Error('Jawaban belum terkirim ke server. Periksa koneksi internet Anda dan coba lagi.')
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current)
+        debounceTimerRef.current = null
       }
+
+      await flushAnswers(true)
 
       const res = await fetch('/api/peserta/ujian', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ participantId }),
+        credentials: 'include',
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Gagal menyelesaikan ujian.')
