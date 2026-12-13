@@ -33,13 +33,12 @@ interface Question {
   options: Option[]
 }
 
-type SaveStatus = 'idle' | 'saved_local' | 'saving_server' | 'saved_server' | 'error'
+type SaveStatus = 'idle' | 'saved_local' | 'submitting' | 'error'
 
 // =========================================
 // KONSTANTA
 // =========================================
 
-const AUTOSAVE_INTERVAL_MS = 5 * 60 * 1000 // 5 Menit
 const TAB_SWITCH_WARNING_MS = 10000 // 10 Detik
 const BLUR_WARNING_MS = 2000 // 2 Detik
 
@@ -79,8 +78,6 @@ function UjianContent() {
 
   // Referensi
   const jawabanRef = useRef<Record<string, string>>({})
-  const dirtyQuestionsRef = useRef<Set<string>>(new Set())
-  const inFlightRef = useRef<boolean>(false)
   const finishInProgressRef = useRef(false)
 
   // Referensi waktu
@@ -119,42 +116,6 @@ function UjianContent() {
   // API HANDLERS
   // =========================================
 
-  const flushAnswers = useCallback(async (force = false): Promise<boolean> => {
-    if (!navigator.onLine || !participantId || inFlightRef.current) {
-      setSaveStatus('error')
-      return false
-    }
-    if (dirtyQuestionsRef.current.size === 0 && !force) return true
-
-    inFlightRef.current = true
-    setSaveStatus('saving_server')
-
-    const payload: Record<string, string> = {}
-    dirtyQuestionsRef.current.forEach((qId) => {
-      payload[qId] = jawabanRef.current[qId] || ''
-    })
-
-    try {
-      const res = await fetch('/api/peserta/ujian', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ participantId, answers: payload }),
-      })
-
-      if (!res.ok) throw new Error('Gagal simpan massal')
-
-      dirtyQuestionsRef.current.clear()
-      setSaveStatus('saved_server')
-      return true
-    } catch (error) {
-      console.error('Gagal simpan massal:', error)
-      setSaveStatus('error')
-      return false
-    } finally {
-      inFlightRef.current = false
-    }
-  }, [participantId])
-
   const catatPelanggaran = useCallback(async (tipe: string, level: string, detail: string) => {
     try {
       await fetch('/api/peserta/pelanggaran', {
@@ -179,33 +140,39 @@ function UjianContent() {
 
     finishInProgressRef.current = true
     setIsSubmitting(true)
+    setSaveStatus('submitting')
 
     try {
-      if (!navigator.onLine) throw new Error('Koneksi internet terputus.')
-
-      const allSaved = await flushAnswers(true)
-      if (!allSaved) {
-        throw new Error('Jawaban belum terkirim ke server. Periksa koneksi internet Anda dan coba lagi.')
+      if (!navigator.onLine) {
+        throw new Error('Koneksi internet terputus. Jawaban masih tersimpan di perangkat. Sambungkan internet lalu tekan Selesai kembali.')
       }
 
+      // Satu request: seluruh jawaban lokal dikirim, disimpan, dinilai,
+      // dan status peserta diselesaikan dalam satu transaksi server.
       const res = await fetch('/api/peserta/ujian', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ participantId }),
+        body: JSON.stringify({
+          participantId,
+          answers: { ...jawabanRef.current },
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Gagal menyelesaikan ujian.')
 
       if (data.skor !== undefined) setSkorAkhir(data.skor)
       if (draftKey) localStorage.removeItem(draftKey)
+      setSaveStatus('saved_local')
       setIsSelesai(true)
     } catch (err: any) {
-      alert(err.message || 'Gagal menyelesaikan ujian.')
+      console.error('Submit ujian gagal:', err)
+      setSaveStatus('error')
+      alert(err.message || 'Gagal menyelesaikan ujian. Jawaban lokal tidak dihapus; silakan coba lagi.')
     } finally {
       finishInProgressRef.current = false
       setIsSubmitting(false)
     }
-  }, [participantId, isSelesai, questions, flushAnswers, draftKey])
+  }, [participantId, isSelesai, questions, draftKey])
 
   // =========================================
   // EFEK SAMPING (USE EFFECTS)
@@ -214,10 +181,7 @@ function UjianContent() {
   // Deteksi Koneksi
   useEffect(() => {
     setIsOnline(navigator.onLine)
-    const handleOnline = () => {
-      setIsOnline(true)
-      void flushAnswers(true)
-    }
+    const handleOnline = () => setIsOnline(true)
     const handleOffline = () => setIsOnline(false)
     window.addEventListener('online', handleOnline)
     window.addEventListener('offline', handleOffline)
@@ -225,7 +189,7 @@ function UjianContent() {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [flushAnswers])
+  }, [])
 
   // Ambil Info Jadwal
   useEffect(() => {
@@ -285,13 +249,6 @@ function UjianContent() {
     }
   }, [isUjianDimulai, isSelesai, isDikunci, sisaWaktu, handleSelesaiUjian])
 
-  // Autosave Massal
-  useEffect(() => {
-    if (!isUjianDimulai || isSelesai || isDikunci) return
-    const interval = setInterval(() => { void flushAnswers() }, AUTOSAVE_INTERVAL_MS)
-    return () => clearInterval(interval)
-  }, [isUjianDimulai, isSelesai, isDikunci, flushAnswers])
-
   // Deteksi Kecurangan
   useEffect(() => {
     if (!isUjianDimulai || isSelesai || isDikunci || !participantId) return
@@ -345,7 +302,7 @@ function UjianContent() {
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault()
-      e.returnValue = 'Apakah Anda yakin ingin meninggalkan halaman ujian? Jawaban yang belum tersimpan akan hilang.'
+      e.returnValue = 'Apakah Anda yakin ingin meninggalkan halaman ujian? Jawaban tersimpan di perangkat. Jangan hapus data browser sebelum ujian selesai.'
       return e.returnValue
     }
 
@@ -389,7 +346,6 @@ function UjianContent() {
       Object.entries(localDraft).forEach(([qId, val]) => {
         if (validIds.has(qId) && typeof val === 'string') {
           jawabanMap[qId] = val
-          dirtyQuestionsRef.current.add(qId)
         }
       })
 
@@ -416,7 +372,6 @@ function UjianContent() {
     setJawaban(updated)
 
     if (draftKey) writeDraft(draftKey, questionId, value)
-    dirtyQuestionsRef.current.add(questionId)
     setSaveStatus('saved_local')
   }
 
@@ -555,14 +510,12 @@ function UjianContent() {
           {/* Status Save */}
           <div className={`flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-medium border ${
             saveStatus === 'saved_local' ? 'bg-blue-50 text-blue-700 border-blue-200' :
-            saveStatus === 'saving_server' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-            saveStatus === 'saved_server' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+            saveStatus === 'submitting' ? 'bg-amber-50 text-amber-700 border-amber-200' :
             saveStatus === 'error' ? 'bg-red-50 text-red-700 border-red-200 animate-pulse' :
             'hidden'
           }`}>
             {saveStatus === 'saved_local' && 'Tersimpan di Perangkat'}
-            {saveStatus === 'saving_server' && 'Menyimpan ke Server...'}
-            {saveStatus === 'saved_server' && 'Tersimpan di Server'}
+            {saveStatus === 'submitting' && 'Mengirim jawaban ke server...'}
             {saveStatus === 'error' && 'Gagal Simpan!'}
           </div>
 

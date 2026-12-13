@@ -185,7 +185,7 @@ export async function PUT(request: Request) {
     }
 
     const body = await request.json()
-    const { participantId } = body
+    const { participantId, answers: submittedAnswers } = body
 
     if (
       typeof participantId !== 'string' ||
@@ -193,6 +193,19 @@ export async function PUT(request: Request) {
     ) {
       return NextResponse.json(
         { error: 'ID peserta tidak valid.' },
+        { status: 400 }
+      )
+    }
+
+    if (
+      submittedAnswers !== undefined &&
+      (!submittedAnswers ||
+        typeof submittedAnswers !== 'object' ||
+        Array.isArray(submittedAnswers) ||
+        Object.values(submittedAnswers).some((value) => typeof value !== 'string'))
+    ) {
+      return NextResponse.json(
+        { error: 'Format jawaban tidak valid.' },
         { status: 400 }
       )
     }
@@ -215,8 +228,10 @@ export async function PUT(request: Request) {
           where: { id: participantId },
           select: {
             id: true,
+            scheduleId: true,
             status: true,
             skor: true,
+            deadline: true,
           },
         })
 
@@ -233,6 +248,101 @@ export async function PUT(request: Request) {
 
         if (participant.status !== 'SEDANG_UJIAN') {
           return { type: 'NOT_ACTIVE' as const }
+        }
+
+        // Beri toleransi 2 menit untuk request auto-submit yang terlambat
+        // karena jaringan. Deadline tetap ditentukan oleh server.
+        const SUBMIT_GRACE_MS = 2 * 60 * 1000
+        if (
+          participant.deadline &&
+          Date.now() > participant.deadline.getTime() + SUBMIT_GRACE_MS
+        ) {
+          return { type: 'EXPIRED' as const }
+        }
+
+        // Frontend versi baru mengirim seluruh jawaban LocalStorage saat submit.
+        // Frontend versi lama tidak mengirim field answers; jawaban lama tetap dipakai.
+        if (submittedAnswers !== undefined) {
+          const entries = Object.entries(submittedAnswers) as [string, string][]
+          const questionIds = entries.map(([questionId]) => questionId)
+
+          if (questionIds.length > 1000) {
+            return { type: 'INVALID_ANSWERS' as const }
+          }
+
+          const questionsForValidation = questionIds.length
+            ? await tx.question.findMany({
+                where: {
+                  id: { in: questionIds },
+                  scheduleId: participant.scheduleId,
+                },
+                select: {
+                  id: true,
+                  tipe: true,
+                  options: { select: { id: true } },
+                },
+              })
+            : []
+
+          if (questionsForValidation.length !== questionIds.length) {
+            return { type: 'INVALID_ANSWERS' as const }
+          }
+
+          const questionMap = new Map(
+            questionsForValidation.map((question) => [question.id, question])
+          )
+
+          for (const [questionId, value] of entries) {
+            const question = questionMap.get(questionId)
+            if (!question || value.length > 20000) {
+              return { type: 'INVALID_ANSWERS' as const }
+            }
+
+            const optionIds = new Set(question.options.map((option) => option.id))
+
+            if (question.tipe === 'PG' && value !== '' && !optionIds.has(value)) {
+              return { type: 'INVALID_ANSWERS' as const }
+            }
+
+            if (question.tipe === 'PG_MULTI') {
+              const selected = value.split(',').filter(Boolean)
+              if (
+                new Set(selected).size !== selected.length ||
+                selected.some((id) => !optionIds.has(id))
+              ) {
+                return { type: 'INVALID_ANSWERS' as const }
+              }
+            }
+
+            if (question.tipe === 'BENAR_SALAH') {
+              const selected = value ? value.split(',') : []
+              const selectedIds: string[] = []
+              for (const entry of selected) {
+                const separatorIndex = entry.lastIndexOf(':')
+                const optionId = entry.slice(0, separatorIndex)
+                const answerValue = entry.slice(separatorIndex + 1)
+                if (
+                  separatorIndex <= 0 ||
+                  !['true', 'false'].includes(answerValue) ||
+                  !optionIds.has(optionId)
+                ) {
+                  return { type: 'INVALID_ANSWERS' as const }
+                }
+                selectedIds.push(optionId)
+              }
+              if (new Set(selectedIds).size !== selectedIds.length) {
+                return { type: 'INVALID_ANSWERS' as const }
+              }
+            }
+
+            await tx.answer.upsert({
+              where: {
+                participantId_questionId: { participantId, questionId },
+              },
+              update: { jawaban: value },
+              create: { participantId, questionId, jawaban: value },
+            })
+          }
         }
 
         const answers = await tx.answer.findMany({
@@ -433,6 +543,20 @@ export async function PUT(request: Request) {
       return NextResponse.json(
         { error: 'Ujian tidak sedang berlangsung.' },
         { status: 403 }
+      )
+    }
+
+    if (result.type === 'EXPIRED') {
+      return NextResponse.json(
+        { error: 'Batas waktu pengiriman jawaban telah berakhir. Hubungi proktor.' },
+        { status: 403 }
+      )
+    }
+
+    if (result.type === 'INVALID_ANSWERS') {
+      return NextResponse.json(
+        { error: 'Ada jawaban yang tidak valid. Silakan muat ulang dan hubungi proktor.' },
+        { status: 400 }
       )
     }
 
