@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, Suspense } from 'react'
+import { useState, useEffect, useRef, useCallback, Suspense } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import {
   Key,
@@ -14,6 +14,35 @@ import {
   ChevronRight,
 } from 'lucide-react'
 
+// =========================================
+// TIPE DATA (TYPES & INTERFACES)
+// =========================================
+
+interface Option {
+  id: string
+  teks: string
+  gambarUrl?: string
+}
+
+interface Question {
+  id: string
+  teks: string
+  tipe: 'ESSAY' | 'BENAR_SALAH' | 'PG' | 'PG_MULTI'
+  stimulus?: string
+  gambarUrl?: string
+  options: Option[]
+}
+
+type SaveStatus = 'idle' | 'saved_local' | 'saving_server' | 'saved_server' | 'error'
+
+// =========================================
+// KONSTANTA
+// =========================================
+
+const AUTOSAVE_INTERVAL_MS = 5 * 60 * 1000 // 5 Menit
+const TAB_SWITCH_WARNING_MS = 10000 // 10 Detik
+const BLUR_WARNING_MS = 2000 // 2 Detik
+
 function UjianContent() {
   const params = useParams()
   const router = useRouter()
@@ -23,8 +52,6 @@ function UjianContent() {
   const [token, setToken] = useState('')
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-
-  // State Countdown
   const [waktuMulai, setWaktuMulai] = useState<Date | null>(null)
   const [countdown, setCountdown] = useState('')
   const [isFetchingJadwal, setIsFetchingJadwal] = useState(true)
@@ -35,12 +62,11 @@ function UjianContent() {
   const [isDikunci, setIsDikunci] = useState(false)
   const [pesanDikunci, setPesanDikunci] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
 
-  // Status Simpan (Local vs Server)
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saved_local' | 'saving_server' | 'saved_server' | 'error'>('idle')
-
+  // Data Ujian
   const [participantId, setParticipantId] = useState('')
-  const [questions, setQuestions] = useState<any[]>([])
+  const [questions, setQuestions] = useState<Question[]>([])
   const [jawaban, setJawaban] = useState<Record<string, string>>({})
   const [sisaWaktu, setSisaWaktu] = useState(0)
   const [skorAkhir, setSkorAkhir] = useState(0)
@@ -56,17 +82,12 @@ function UjianContent() {
   const dirtyQuestionsRef = useRef<Set<string>>(new Set())
   const inFlightRef = useRef<boolean>(false)
   const finishInProgressRef = useRef(false)
-  
-  // Referensi untuk melacak waktu mulai meninggalkan halaman
+
+  // Referensi waktu
   const hiddenStartTimeRef = useRef<number | null>(null)
   const blurStartTimeRef = useRef<number | null>(null)
 
-  // ✅ Debounce timer untuk autosave 1.5 detik
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const draftKey = participantId
-    ? `draft_jawaban_${scheduleId}_${participantId}`
-    : ''
+  const draftKey = participantId ? `draft_jawaban_${scheduleId}_${participantId}` : ''
 
   // =========================================
   // UTILITAS DRAFT LOKAL
@@ -95,10 +116,10 @@ function UjianContent() {
   }
 
   // =========================================
-  // KIRIM JAWABAN KE SERVER (DEBOUNCE 1.5 DETIK)
+  // API HANDLERS
   // =========================================
 
-  const flushAnswers = async (force = false): Promise<boolean> => {
+  const flushAnswers = useCallback(async (force = false): Promise<boolean> => {
     if (!navigator.onLine || !participantId || inFlightRef.current) {
       setSaveStatus('error')
       return false
@@ -117,29 +138,77 @@ function UjianContent() {
       const res = await fetch('/api/peserta/ujian', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          participantId,
-          answers: payload,
-        }),
-        credentials: 'include', // ✅ Kirim cookie
+        body: JSON.stringify({ participantId, answers: payload }),
       })
 
-      if (!res.ok) throw new Error('Gagal simpan')
+      if (!res.ok) throw new Error('Gagal simpan massal')
 
       dirtyQuestionsRef.current.clear()
       setSaveStatus('saved_server')
       return true
     } catch (error) {
-      console.error('Gagal simpan:', error)
+      console.error('Gagal simpan massal:', error)
       setSaveStatus('error')
       return false
     } finally {
       inFlightRef.current = false
     }
-  }
+  }, [participantId])
+
+  const catatPelanggaran = useCallback(async (tipe: string, level: string, detail: string) => {
+    try {
+      await fetch('/api/peserta/pelanggaran', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ participantId, scheduleId, tipe, level, detail }),
+      })
+    } catch (e) {
+      console.error('Gagal catat pelanggaran', e)
+    }
+  }, [participantId, scheduleId])
+
+  const handleSelesaiUjian = useCallback(async (isAutoSubmit = false) => {
+    if (finishInProgressRef.current || isSelesai || !participantId) return
+
+    if (!isAutoSubmit) {
+      const belum = questions.filter(q => !jawabanRef.current[q.id]).length
+      let pesan = 'Yakin ingin menyelesaikan ujian?'
+      if (belum > 0) pesan = `⚠️ MASIH ADA ${belum} SOAL BELUM DIJAWAB!\n\nYakin selesai sekarang?`
+      if (!window.confirm(pesan)) return
+    }
+
+    finishInProgressRef.current = true
+    setIsSubmitting(true)
+
+    try {
+      if (!navigator.onLine) throw new Error('Koneksi internet terputus.')
+
+      const allSaved = await flushAnswers(true)
+      if (!allSaved) {
+        throw new Error('Jawaban belum terkirim ke server. Periksa koneksi internet Anda dan coba lagi.')
+      }
+
+      const res = await fetch('/api/peserta/ujian', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ participantId }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Gagal menyelesaikan ujian.')
+
+      if (data.skor !== undefined) setSkorAkhir(data.skor)
+      if (draftKey) localStorage.removeItem(draftKey)
+      setIsSelesai(true)
+    } catch (err: any) {
+      alert(err.message || 'Gagal menyelesaikan ujian.')
+    } finally {
+      finishInProgressRef.current = false
+      setIsSubmitting(false)
+    }
+  }, [participantId, isSelesai, questions, flushAnswers, draftKey])
 
   // =========================================
-  // EFEK SAMPING
+  // EFEK SAMPING (USE EFFECTS)
   // =========================================
 
   // Deteksi Koneksi
@@ -156,7 +225,7 @@ function UjianContent() {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [participantId])
+  }, [flushAnswers])
 
   // Ambil Info Jadwal
   useEffect(() => {
@@ -180,12 +249,15 @@ function UjianContent() {
     return () => { cancelled = true }
   }, [scheduleId])
 
-  // Countdown
+  // Countdown Pra-Ujian
   useEffect(() => {
     if (!waktuMulai) return
     const update = () => {
       const d = waktuMulai.getTime() - Date.now()
-      if (d <= 0) { setCountdown(''); return }
+      if (d <= 0) {
+        setCountdown('')
+        return
+      }
       const h = Math.floor(d / (1000 * 60 * 60))
       const m = Math.floor((d % (1000 * 60 * 60)) / (1000 * 60))
       const s = Math.floor((d % (1000 * 60)) / 1000)
@@ -196,7 +268,7 @@ function UjianContent() {
     return () => clearInterval(i)
   }, [waktuMulai])
 
-  // Timer Ujian (Hitung ulang dari deadline)
+  // Timer Ujian
   useEffect(() => {
     if (!isUjianDimulai || isSelesai || isDikunci || !deadline) return
     const t = setInterval(() => {
@@ -206,36 +278,36 @@ function UjianContent() {
     return () => clearInterval(t)
   }, [isUjianDimulai, isSelesai, isDikunci, deadline])
 
-  // Auto-submit saat habis
+  // Auto-submit saat waktu habis
   useEffect(() => {
     if (isUjianDimulai && !isSelesai && !isDikunci && sisaWaktu <= 0) {
       void handleSelesaiUjian(true)
     }
-  }, [isUjianDimulai, isSelesai, isDikunci, sisaWaktu])
+  }, [isUjianDimulai, isSelesai, isDikunci, sisaWaktu, handleSelesaiUjian])
 
-  // =========================================
-  // DETEKSI KECURANGAN (TANPA FULLSCREEN)
-  // =========================================
+  // Autosave Massal
+  useEffect(() => {
+    if (!isUjianDimulai || isSelesai || isDikunci) return
+    const interval = setInterval(() => { void flushAnswers() }, AUTOSAVE_INTERVAL_MS)
+    return () => clearInterval(interval)
+  }, [isUjianDimulai, isSelesai, isDikunci, flushAnswers])
 
+  // Deteksi Kecurangan
   useEffect(() => {
     if (!isUjianDimulai || isSelesai || isDikunci || !participantId) return
 
-    // 1. Deteksi Kehilangan Fokus (Buka Aplikasi Lain) - Abaikan jika < 2 detik
-    const handleBlur = () => {
-      blurStartTimeRef.current = Date.now()
-    }
+    const handleBlur = () => { blurStartTimeRef.current = Date.now() }
 
     const handleFocus = () => {
       if (blurStartTimeRef.current) {
         const duration = Date.now() - blurStartTimeRef.current
-        if (duration > 2000) { // Abaikan jika < 2 detik
+        if (duration > BLUR_WARNING_MS) {
           catatPelanggaran('PINDAH_TAB', 'PERINGATAN', 'Membuka aplikasi atau jendela lain')
         }
         blurStartTimeRef.current = null
       }
     }
 
-    // 2. Deteksi Pindah Tab (Visibility Change) dengan Toleransi 10 Detik
     const handleVisibilityChange = () => {
       if (document.hidden) {
         hiddenStartTimeRef.current = Date.now()
@@ -246,20 +318,10 @@ function UjianContent() {
           const duration = Date.now() - hiddenStartTimeRef.current
           const durationSeconds = Math.round(duration / 1000)
 
-          if (duration > 10000) {
-            // ✅ Jika > 10 detik, PELANGGARAN SERIUS
-            catatPelanggaran(
-              'PINDAH_TAB',
-              'PELANGGARAN',
-              `Pindah tab/aplikasi selama ${durationSeconds} detik`
-            )
+          if (duration > TAB_SWITCH_WARNING_MS) {
+            catatPelanggaran('PINDAH_TAB', 'PELANGGARAN', `Pindah tab/aplikasi selama ${durationSeconds} detik`)
           } else {
-            // ✅ Jika < 10 detik, PERINGATAN (layar mati/notifikasi)
-            catatPelanggaran(
-              'PINDAH_TAB',
-              'PERINGATAN',
-              `Layar mati/notifikasi singkat (${durationSeconds} detik)`
-            )
+            catatPelanggaran('PINDAH_TAB', 'PERINGATAN', `Layar mati/notifikasi singkat (${durationSeconds} detik)`)
           }
           hiddenStartTimeRef.current = null
         }
@@ -275,12 +337,9 @@ function UjianContent() {
       window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [isUjianDimulai, isSelesai, isDikunci, participantId])
+  }, [isUjianDimulai, isSelesai, isDikunci, participantId, catatPelanggaran])
 
-  // =========================================
-  // KONFIRMASI SEBELUM KELUAR (REFRESH/TUTUP)
-  // =========================================
-
+  // Konfirmasi sebelum keluar
   useEffect(() => {
     if (!isUjianDimulai || isSelesai || isDikunci) return
 
@@ -295,21 +354,8 @@ function UjianContent() {
   }, [isUjianDimulai, isSelesai, isDikunci])
 
   // =========================================
-  // FUNGSI PENDUKUNG
+  // FUNGSI PENDUKUNG LAINNYA
   // =========================================
-
-  const catatPelanggaran = async (tipe: string, level: string, detail: string) => {
-    try {
-      await fetch('/api/peserta/pelanggaran', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ participantId, scheduleId, tipe, level, detail }),
-        credentials: 'include',
-      })
-    } catch (e) {
-      console.error('Gagal catat pelanggaran', e)
-    }
-  }
 
   const handleMulaiUjian = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -322,13 +368,12 @@ function UjianContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scheduleId, token }),
-        credentials: 'include',
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Gagal memulai ujian.')
 
       const newParticipantId = data.participantId
-      const newQuestions = data.questions || []
+      const newQuestions: Question[] = data.questions || []
       setParticipantId(newParticipantId)
       setQuestions(newQuestions)
 
@@ -339,7 +384,7 @@ function UjianContent() {
 
       const key = `draft_jawaban_${scheduleId}_${newParticipantId}`
       const localDraft = readDraft(key)
-      const validIds = new Set(newQuestions.map((q: any) => q.id))
+      const validIds = new Set(newQuestions.map((q) => q.id))
 
       Object.entries(localDraft).forEach(([qId, val]) => {
         if (validIds.has(qId) && typeof val === 'string') {
@@ -363,7 +408,6 @@ function UjianContent() {
     }
   }
 
-  // ✅ Jawab soal dengan Debounce 1.5 Detik
   const handleJawab = (questionId: string, value: string) => {
     if (isSelesai || isDikunci || isSubmitting) return
 
@@ -374,57 +418,6 @@ function UjianContent() {
     if (draftKey) writeDraft(draftKey, questionId, value)
     dirtyQuestionsRef.current.add(questionId)
     setSaveStatus('saved_local')
-
-    // Hapus timer debounce sebelumnya (jika ada)
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current)
-    }
-
-    // Set timer debounce baru (1.5 detik)
-    debounceTimerRef.current = setTimeout(() => {
-      void flushAnswers()
-    }, 1500)
-  }
-
-  const handleSelesaiUjian = async (isAutoSubmit = false) => {
-    if (finishInProgressRef.current || isSelesai || !participantId) return
-
-    if (!isAutoSubmit) {
-      const belum = questions.filter(q => !jawabanRef.current[q.id]).length
-      let pesan = 'Yakin ingin menyelesaikan ujian?'
-      if (belum > 0) pesan = `⚠️ MASIH ADA ${belum} SOAL BELUM DIJAWAB!\n\nYakin selesai sekarang?`
-      if (!window.confirm(pesan)) return
-    }
-
-    finishInProgressRef.current = true
-    setIsSubmitting(true)
-
-    try {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current)
-        debounceTimerRef.current = null
-      }
-
-      await flushAnswers(true)
-
-      const res = await fetch('/api/peserta/ujian', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ participantId }),
-        credentials: 'include',
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Gagal menyelesaikan ujian.')
-
-      if (data.skor !== undefined) setSkorAkhir(data.skor)
-      if (draftKey) localStorage.removeItem(draftKey)
-      setIsSelesai(true)
-    } catch (err: any) {
-      alert(err.message || 'Gagal menyelesaikan ujian.')
-    } finally {
-      finishInProgressRef.current = false
-      setIsSubmitting(false)
-    }
   }
 
   const formatWaktu = (ms: number) => {
@@ -436,9 +429,10 @@ function UjianContent() {
   }
 
   // =========================================
-  // RENDER
+  // RENDER UI
   // =========================================
 
+  // 1. Tampilan Jika Dikunci
   if (isDikunci) {
     return (
       <div className="min-h-screen bg-red-50 flex items-center justify-center p-4">
@@ -456,6 +450,7 @@ function UjianContent() {
     )
   }
 
+  // 2. Tampilan Jika Selesai
   if (isSelesai) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
@@ -477,8 +472,15 @@ function UjianContent() {
     )
   }
 
+  // 3. Tampilan Pra-Ujian (Input Token & Countdown)
   if (!isUjianDimulai) {
-    if (isFetchingJadwal) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" /></div>
+    if (isFetchingJadwal) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-50">
+          <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+        </div>
+      )
+    }
 
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
@@ -496,7 +498,11 @@ function UjianContent() {
             </div>
           )}
 
-          {error && <div className="bg-red-50 text-red-600 p-3 rounded-xl mb-4 text-sm border border-red-100">{error}</div>}
+          {error && (
+            <div className="bg-red-50 text-red-600 p-3 rounded-xl mb-4 text-sm border border-red-100">
+              {error}
+            </div>
+          )}
 
           {!countdown && (
             <form onSubmit={handleMulaiUjian} className="space-y-4">
@@ -504,10 +510,21 @@ function UjianContent() {
                 <label className="block text-sm font-medium text-slate-700 mb-1">Token Ujian</label>
                 <div className="relative">
                   <Key size={18} className="absolute left-3 top-3 text-slate-400" />
-                  <input type="text" required value={token} onChange={(e) => setToken(e.target.value.toUpperCase())} className="w-full border border-slate-300 rounded-xl pl-10 pr-4 py-3 font-mono font-bold tracking-widest text-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 uppercase" placeholder="XXXXXX" />
+                  <input
+                    type="text"
+                    required
+                    value={token}
+                    onChange={(e) => setToken(e.target.value.toUpperCase())}
+                    className="w-full border border-slate-300 rounded-xl pl-10 pr-4 py-3 font-mono font-bold tracking-widest text-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 uppercase"
+                    placeholder="XXXXXX"
+                  />
                 </div>
               </div>
-              <button type="submit" disabled={isLoading} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 text-lg rounded-xl shadow-lg transition-all mt-4 disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 text-lg rounded-xl shadow-lg transition-all mt-4 disabled:opacity-50"
+              >
                 {isLoading ? 'Memvalidasi...' : 'Mulai Ujian'}
               </button>
             </form>
@@ -517,6 +534,7 @@ function UjianContent() {
     )
   }
 
+  // 4. Tampilan Utama Ujian Berlangsung
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col">
       {!isOnline && (
@@ -528,10 +546,13 @@ function UjianContent() {
       <header className="bg-white border-b border-slate-200 px-4 md:px-6 py-3 md:py-4 flex justify-between items-center sticky top-0 z-10 shadow-sm">
         <h1 className="font-bold text-sm md:text-lg text-slate-800">Ujian Online</h1>
         <div className="flex items-center gap-2 md:gap-4">
+          
+          {/* Timer */}
           <div className={`flex items-center gap-1 md:gap-2 px-2 md:px-4 py-1.5 md:py-2 rounded-lg font-mono font-bold border text-sm md:text-base ${sisaWaktu < 300000 ? 'bg-red-50 text-red-700 border-red-200 animate-pulse' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
             <Clock size={14} className="md:w-4 md:h-4" /> {formatWaktu(sisaWaktu)}
           </div>
 
+          {/* Status Save */}
           <div className={`flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-medium border ${
             saveStatus === 'saved_local' ? 'bg-blue-50 text-blue-700 border-blue-200' :
             saveStatus === 'saving_server' ? 'bg-amber-50 text-amber-700 border-amber-200' :
@@ -545,7 +566,11 @@ function UjianContent() {
             {saveStatus === 'error' && 'Gagal Simpan!'}
           </div>
 
-          <button onClick={() => handleSelesaiUjian(false)} disabled={isSubmitting} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 md:px-4 py-1.5 md:py-2 rounded-lg font-medium transition-colors text-sm md:text-base disabled:opacity-50">
+          <button
+            onClick={() => handleSelesaiUjian(false)}
+            disabled={isSubmitting}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 md:px-4 py-1.5 md:py-2 rounded-lg font-medium transition-colors text-sm md:text-base disabled:opacity-50"
+          >
             {isSubmitting ? 'Menyimpan...' : 'Selesai'}
           </button>
         </div>
@@ -558,25 +583,45 @@ function UjianContent() {
       )}
 
       <div className="flex-1 max-w-7xl w-full mx-auto p-3 md:p-6 flex flex-col lg:flex-row gap-4 md:gap-6 mt-2 md:mt-4">
+        
+        {/* Kolom Soal */}
         <div className="flex-1 min-w-0 space-y-4 md:space-y-6">
           {questions.map((q, idx) => (
             <div key={q.id} id={`soal-${idx}`} className="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-slate-200 scroll-mt-20">
               <div className="flex gap-2 md:gap-4">
                 <span className="font-bold text-slate-400 text-base md:text-lg">{idx + 1}.</span>
                 <div className="flex-1 overflow-hidden">
+                  
+                  {/* Stimulus */}
                   {q.stimulus && (
                     <div className="bg-blue-50 p-3 rounded-xl border border-blue-200 mb-4 text-sm whitespace-pre-wrap">
                       <p className="text-xs font-bold text-blue-800 mb-1">Stimulus:</p>
                       {q.stimulus}
                     </div>
                   )}
-                  <p className="text-slate-800 text-base md:text-lg mb-3 font-medium">{q.teks}</p>
-                  {q.gambarUrl && <img src={q.gambarUrl} alt="Gambar" className="max-h-48 rounded-lg mb-3 border object-contain" />}
                   
+                  {/* Pertanyaan */}
+                  <p className="text-slate-800 text-base md:text-lg mb-3 font-medium">{q.teks}</p>
+                  
+                  {/* Gambar Soal */}
+                  {q.gambarUrl && (
+                    <img src={q.gambarUrl} alt="Gambar" className="max-h-48 rounded-lg mb-3 border object-contain" />
+                  )}
+                  
+                  {/* Opsi Jawaban */}
                   <div className="space-y-3 mt-3">
-                    {q.tipe === 'ESSAY' ? (
-                      <textarea rows={4} disabled={isSubmitting} className="w-full border border-slate-300 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100" placeholder="Ketik jawaban..." value={jawaban[q.id] || ''} onChange={(e) => handleJawab(q.id, e.target.value)} />
-                    ) : q.tipe === 'BENAR_SALAH' ? (
+                    {q.tipe === 'ESSAY' && (
+                      <textarea
+                        rows={4}
+                        disabled={isSubmitting}
+                        className="w-full border border-slate-300 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
+                        placeholder="Ketik jawaban..."
+                        value={jawaban[q.id] || ''}
+                        onChange={(e) => handleJawab(q.id, e.target.value)}
+                      />
+                    )}
+
+                    {q.tipe === 'BENAR_SALAH' && (
                       <div className="border border-slate-200 rounded-xl overflow-hidden overflow-x-auto">
                         <div className="min-w-[400px]">
                           <div className="grid grid-cols-12 gap-2 bg-slate-100 p-2 text-xs font-bold text-slate-700">
@@ -585,26 +630,77 @@ function UjianContent() {
                             <div className="col-span-2 text-center">Salah</div>
                           </div>
                           <div className="divide-y divide-slate-200">
-                            {q.options.map((opt: any) => {
+                            {q.options.map((opt) => {
                               const ans = (jawaban[q.id] || '').split(',').filter(Boolean)
-                              const thisAns = ans.find((a: string) => a.startsWith(opt.id))
+                              const thisAns = ans.find((a) => a.startsWith(opt.id))
                               const isB = thisAns?.endsWith(':true')
                               const isS = thisAns?.endsWith(':false')
+
                               return (
                                 <div key={opt.id} className="grid grid-cols-12 gap-2 p-2 items-center hover:bg-slate-50">
-                                  <div className="col-span-7 text-sm">{opt.teks}{opt.gambarUrl && <img src={opt.gambarUrl} alt="P" className="mt-1 h-16 object-contain rounded border" />}</div>
-                                  <div className="col-span-2 flex justify-center"><input type="radio" name={`bs-${opt.id}`} checked={!!isB} disabled={isSubmitting} onChange={() => { const o = ans.filter((a: string) => !a.startsWith(opt.id)); handleJawab(q.id, [...o, `${opt.id}:true`].join(',')) }} className="w-5 h-5 accent-emerald-600 cursor-pointer" /></div>
-                                  <div className="col-span-2 flex justify-center"><input type="radio" name={`bs-${opt.id}`} checked={!!isS} disabled={isSubmitting} onChange={() => { const o = ans.filter((a: string) => !a.startsWith(opt.id)); handleJawab(q.id, [...o, `${opt.id}:false`].join(',')) }} className="w-5 h-5 accent-red-600 cursor-pointer" /></div>
+                                  <div className="col-span-7 text-sm">
+                                    {opt.teks}
+                                    {opt.gambarUrl && <img src={opt.gambarUrl} alt="P" className="mt-1 h-16 object-contain rounded border" />}
+                                  </div>
+                                  <div className="col-span-2 flex justify-center">
+                                    <input
+                                      type="radio"
+                                      name={`bs-${opt.id}`}
+                                      checked={!!isB}
+                                      disabled={isSubmitting}
+                                      onChange={() => {
+                                        const o = ans.filter((a) => !a.startsWith(opt.id))
+                                        handleJawab(q.id, [...o, `${opt.id}:true`].join(','))
+                                      }}
+                                      className="w-5 h-5 accent-emerald-600 cursor-pointer"
+                                    />
+                                  </div>
+                                  <div className="col-span-2 flex justify-center">
+                                    <input
+                                      type="radio"
+                                      name={`bs-${opt.id}`}
+                                      checked={!!isS}
+                                      disabled={isSubmitting}
+                                      onChange={() => {
+                                        const o = ans.filter((a) => !a.startsWith(opt.id))
+                                        handleJawab(q.id, [...o, `${opt.id}:false`].join(','))
+                                      }}
+                                      className="w-5 h-5 accent-red-600 cursor-pointer"
+                                    />
+                                  </div>
                                 </div>
                               )
                             })}
                           </div>
                         </div>
                       </div>
-                    ) : (
-                      q.options.map((opt: any) => (
+                    )}
+
+                    {(q.tipe === 'PG' || q.tipe === 'PG_MULTI') && (
+                      q.options.map((opt) => (
                         <label key={opt.id} className="flex items-start gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
-                          <input type={q.tipe === 'PG' ? 'radio' : 'checkbox'} name={`q-${q.id}`} value={opt.id} disabled={isSubmitting} checked={q.tipe === 'PG_MULTI' ? (jawaban[q.id] || '').split(',').includes(opt.id) : jawaban[q.id] === opt.id} onChange={(e) => { if (q.tipe === 'PG') { handleJawab(q.id, opt.id) } else { let c = (jawaban[q.id] || '').split(',').filter(Boolean); if (e.target.checked) c.push(opt.id); else c = c.filter(id => id !== opt.id); handleJawab(q.id, c.join(',')) } }} className="w-4 h-4 mt-0.5 accent-emerald-600 shrink-0" />
+                          <input
+                            type={q.tipe === 'PG' ? 'radio' : 'checkbox'}
+                            name={`q-${q.id}`}
+                            value={opt.id}
+                            disabled={isSubmitting}
+                            checked={
+                              q.tipe === 'PG_MULTI'
+                                ? (jawaban[q.id] || '').split(',').includes(opt.id)
+                                : jawaban[q.id] === opt.id
+                            }
+                            onChange={(e) => {
+                              if (q.tipe === 'PG') {
+                                handleJawab(q.id, opt.id)
+                              } else {
+                                let c = (jawaban[q.id] || '').split(',').filter(Boolean)
+                                if (e.target.checked) c.push(opt.id)
+                                else c = c.filter(id => id !== opt.id)
+                                handleJawab(q.id, c.join(','))
+                              }
+                            }}
+                            className="w-4 h-4 mt-0.5 accent-emerald-600 shrink-0"
+                          />
                           <div className="flex-1">
                             <span className="text-sm text-slate-700">{opt.teks}</span>
                             {opt.gambarUrl && <img src={opt.gambarUrl} alt="P" className="mt-1 h-20 object-contain rounded border" />}
@@ -619,30 +715,60 @@ function UjianContent() {
           ))}
         </div>
 
+        {/* Sidebar Navigasi */}
         {isSidebarOpen ? (
           <aside className="lg:w-72 w-full shrink-0">
             <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 lg:sticky lg:top-24">
               <div className="flex items-center justify-between border-b pb-2 mb-3">
-                <h2 className="font-bold text-slate-800 flex items-center gap-2 text-sm"><List size={16} className="text-emerald-600" /> Navigasi Soal</h2>
-                <button type="button" onClick={() => setIsSidebarOpen(false)} className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-emerald-600"><ChevronRight size={20} /></button>
+                <h2 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
+                  <List size={16} className="text-emerald-600" /> Navigasi Soal
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-emerald-600"
+                >
+                  <ChevronRight size={20} />
+                </button>
               </div>
+              
               <div className="grid grid-cols-6 md:grid-cols-5 gap-1.5 mb-4">
                 {questions.map((q, idx) => {
                   const isD = jawaban[q.id] !== undefined && jawaban[q.id] !== ''
                   return (
-                    <button key={q.id} type="button" onClick={() => document.getElementById(`soal-${idx}`)?.scrollIntoView({ behavior: 'smooth' })} className={`w-full aspect-square flex items-center justify-center text-xs font-bold rounded-lg border transition-all ${isD ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-200'}`}>
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => document.getElementById(`soal-${idx}`)?.scrollIntoView({ behavior: 'smooth' })}
+                      className={`w-full aspect-square flex items-center justify-center text-xs font-bold rounded-lg border transition-all ${
+                        isD 
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' 
+                          : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-200'
+                      }`}
+                    >
                       {idx + 1}
                     </button>
                   )
                 })}
               </div>
-              <button onClick={() => handleSelesaiUjian(false)} disabled={isSubmitting} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50">
+
+              <button
+                onClick={() => handleSelesaiUjian(false)}
+                disabled={isSubmitting}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              >
                 <CheckCircle size={16} /> {isSubmitting ? 'Menyimpan...' : 'Selesai Ujian'}
               </button>
             </div>
           </aside>
         ) : (
-          <button type="button" onClick={() => setIsSidebarOpen(true)} className="fixed right-0 top-1/2 -translate-y-1/2 z-30 bg-emerald-600 hover:bg-emerald-700 text-white p-3 rounded-l-xl shadow-lg transition-colors"><ChevronLeft size={22} /></button>
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(true)}
+            className="fixed right-0 top-1/2 -translate-y-1/2 z-30 bg-emerald-600 hover:bg-emerald-700 text-white p-3 rounded-l-xl shadow-lg transition-colors"
+          >
+            <ChevronLeft size={22} />
+          </button>
         )}
       </div>
     </div>
